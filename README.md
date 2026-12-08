@@ -65,7 +65,7 @@ $$Q(X) =
 
 ### Блок-схема Q[] → заданный интервал → STATISTICS
 
-<img width="652" height="635" alt="kurs2 drawio" src="https://github.com/user-attachments/assets/4c9aa43d-937f-4333-8d85-7217801b1011" />
+<img width="636" height="919" alt="image" src="https://github.com/user-attachments/assets/8df4487d-d115-48f4-835b-03c502960718" />
 
 ### Проверка трёх значений
 <img width="558" height="278" alt="image" src="https://github.com/user-attachments/assets/cec4a98e-b4b7-44e2-89ef-2f98eb5cb8c7" />
