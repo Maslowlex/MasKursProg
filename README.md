@@ -67,6 +67,10 @@ $$Q(X) =
 
 <img width="636" height="919" alt="image" src="https://github.com/user-attachments/assets/8df4487d-d115-48f4-835b-03c502960718" />
 
+### Блок-схема чтение файла
+
+<img width="689" height="915" alt="image" src="https://github.com/user-attachments/assets/0648df50-96e3-4b5c-b46f-51c543ab96bf" />
+
 ### Проверка трёх значений
 <img width="558" height="278" alt="image" src="https://github.com/user-attachments/assets/cec4a98e-b4b7-44e2-89ef-2f98eb5cb8c7" />
 
