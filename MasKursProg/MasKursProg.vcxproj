@@ -125,9 +125,11 @@
   <ItemGroup>
     <ClCompile Include="kp.c" />
     <ClCompile Include="main.c" />
+    <ClCompile Include="statistics.c" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="kp.h" />
+    <ClInclude Include="statistics.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

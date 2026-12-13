@@ -2,6 +2,7 @@
 #define KP_H
 
 #include <stdio.h>
+#include "statistics.h"
 
 #define X_MIN 100.0
 #define X_MAX 900.0
@@ -18,7 +19,7 @@ typedef enum {
 } StateCode;
 
 typedef enum {
-    MENU_FILE = 1, MENU_MANUAL, MENU_CONFIG, MENU_EXIT, MENU_STDIN
+    MENU_FILE = 1, MENU_MANUAL, MENU_CONFIG, MENU_EXIT, MENU_STDIN, MENU_STATISTICS
 } MenuChoice;
 
 typedef struct {
@@ -31,12 +32,6 @@ typedef struct {
     StateCode state;
     double deviation_percent;
 } StateResult;
-
-typedef struct {
-    int count_below;
-    int analyzed;
-    double sum_dev;
-} Statistics;
 
 typedef enum {
     MEASURE_OK, MEASURE_BAD_VALUE, MEASURE_OUT_OF_RANGE, MEASURE_IO_ERROR,
@@ -59,8 +54,7 @@ typedef enum {
 typedef struct {
     MonitorStatus status;
     int received;
-    Statistics stats;
-    double avg_dev;
+    double q_values[N_MEASUREMENTS];
     int ended_by_eof;
 } MonitorResult;
 
@@ -73,31 +67,52 @@ typedef enum {
 } ConfigStatus;
 
 typedef void (*InputPrompt)(InputField field, double current);
-typedef void (*MeasurementHandler)(const Measurement* measurement);
+typedef void (*MeasurementHandler)(Measurement measurement);
 
+/** Читает число из stream в *x; возвращает статус чтения. */
 ReadStatus read_double(FILE* stream, double* x);
-ReadStatus read_manual(double* x);
+/** Читает число в *x из stdin и проверяет остаток строки; возвращает статус. */
+ReadStatus read_manual_line(double* x);
+/** Читает пункт меню в *choice; возвращает статус проверки. */
 ReadStatus read_menu_choice(MenuChoice* choice);
+/** Проверяет диапазон x; возвращает 1 или 0. */
 int validate_x(double x);
-int validate_config(const SystemConfig* cfg);
+/** Проверяет cfg; возвращает 1 для допустимых настроек, иначе 0. */
+int validate_config(SystemConfig cfg);
+/** Вычисляет Q для допустимого x и возвращает его. */
 double calculate_q(double x);
-StateResult get_state_code(double q_val, const SystemConfig* cfg);
-Statistics compute_statistics(Statistics stats, double q_val, double q0);
-Measurement process_measurement(double x, int number, const SystemConfig* cfg);
-ReadStatus run_manual(const SystemConfig* cfg, InputPrompt prompt,
+/** Оценивает q_val по cfg; возвращает состояние и процент отклонения. */
+StateResult evaluate_state(double q_val, SystemConfig cfg);
+/** Анализирует первые N_ANALYZE значений успешного сеанса result по q0. */
+Statistics analyze_monitor(const MonitorResult* result, double q0);
+/** Обрабатывает x с номером number по cfg; возвращает замер. */
+Measurement process_measurement(double x, int number, SystemConfig cfg);
+/** Выполняет ручную проверку по cfg, prompt и handler; возвращает статус ввода. */
+ReadStatus run_manual(SystemConfig cfg, InputPrompt prompt,
     MeasurementHandler handler);
+/** Изменяет *cfg после проверки ввода с prompt; возвращает статус настройки. */
 ConfigStatus configure_system(SystemConfig* cfg, InputPrompt prompt);
-MonitorResult monitor_stream(FILE* stream, const SystemConfig* cfg,
+/** Обрабатывает stream по cfg с handler; возвращает итог, не закрывая поток. */
+MonitorResult monitor_stream(FILE* stream, SystemConfig cfg,
     MeasurementHandler handler);
-MonitorResult monitor_file(const char* filename, const SystemConfig* cfg,
+/** Открывает filename, обрабатывает по cfg с handler и закрывает файл; возвращает итог. */
+MonitorResult monitor_file(const char* filename, SystemConfig cfg,
     MeasurementHandler handler);
-MonitorResult monitor_source(const char* filename, const SystemConfig* cfg,
-    int interactive, MeasurementHandler handler);
-ReadStatus stdin_status(void);
+/** Выбирает filename или stdin, использует cfg и handler; возвращает итог. */
+MonitorResult monitor_source(const char* filename, SystemConfig cfg,
+    MeasurementHandler handler);
+/** Дочитывает строку stdin; возвращает статус и признак лишних символов. */
+ReadStatus flush_stdin_line(void);
 
+/** Выводит приглашение для field с текущим значением current; ничего не возвращает. */
 void show_prompt(InputField field, double current);
-void show_measurement(const Measurement* measurement);
-void show_monitor_result(MonitorResult result, const char* source,
-    const SystemConfig* cfg);
+/** Выводит замер measurement или ошибку в stderr; ничего не возвращает. */
+void show_measurement(Measurement measurement);
+/** Выводит только ошибочные замеры measurement в stderr; ничего не возвращает. */
+void show_measurement_error(Measurement measurement);
+/** Выводит итог мониторинга result для source в stderr. */
+void show_monitor_result(const MonitorResult* result, const char* source);
+/** Выводит статистику stats относительно q0 в stderr. */
+void show_statistics(Statistics stats, double q0);
 
 #endif

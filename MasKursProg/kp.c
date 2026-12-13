@@ -1,4 +1,7 @@
-﻿#define _CRT_SECURE_NO_WARNINGS
+﻿#ifndef _CRT_SECURE_NO_WARNINGS
+#define _CRT_SECURE_NO_WARNINGS
+#endif
+
 #include <stdio.h>
 #include <math.h>
 #include <ctype.h>
@@ -85,22 +88,32 @@ ReadStatus read_double(FILE* stream, double* x) {
     return READ_OK;
 }
 
-/** Считывает одно число с клавиатуры и очищает остаток строки.
- * x — адрес переменной для числа.
- * Возвращает статус чтения; лишние непробельные символы считаются ошибкой. */
-ReadStatus read_manual(double* x) {
-    ReadStatus status;
+/** Дочитывает остаток текущей строки stdin до перевода строки или EOF.
+ * Параметров нет. Возвращает READ_BAD_VALUE при непробельном остатке,
+ * READ_IO_ERROR при ошибке потока, иначе READ_OK. */
+ReadStatus flush_stdin_line(void) {
     int c;
     int bad_tail = 0;
-
-    status = read_double(stdin, x);
-    if (status == READ_EOF || status == READ_IO_ERROR) return status;
 
     while ((c = getchar()) != '\n' && c != EOF) {
         if (!isspace((unsigned char)c)) bad_tail = 1;
     }
     if (ferror(stdin)) return READ_IO_ERROR;
-    if (status != READ_OK || bad_tail) return READ_BAD_VALUE;
+    return bad_tail ? READ_BAD_VALUE : READ_OK;
+}
+
+/** Считывает одно число с клавиатуры и очищает остаток строки.
+ * x — адрес переменной для числа.
+ * Возвращает статус чтения; лишние непробельные символы считаются ошибкой. */
+ReadStatus read_manual_line(double* x) {
+    ReadStatus status;
+    ReadStatus tail_status;
+
+    status = read_double(stdin, x);
+    if (status == READ_EOF || status == READ_IO_ERROR) return status;
+    tail_status = flush_stdin_line();
+    if (tail_status == READ_IO_ERROR) return READ_IO_ERROR;
+    if (status != READ_OK || tail_status != READ_OK) return READ_BAD_VALUE;
     return READ_OK;
 }
 
@@ -111,13 +124,13 @@ int validate_x(double x) {
 }
 
 /** Проверяет настройки до их применения.
- * cfg — адрес настроек. Возвращает 1 при Q0 > 0 и 0 <= допуск < порог,
+ * cfg — настройки, передаваемые по значению. Возвращает 1 при Q0 > 0 и 0 <= допуск < порог,
  * если все значения конечны; иначе возвращает 0. */
-int validate_config(const SystemConfig* cfg) {
-    return cfg && isfinite(cfg->q0) && isfinite(cfg->tolerance_percent)
-        && isfinite(cfg->warn_percent) && cfg->q0 > 0.0
-        && cfg->tolerance_percent >= 0.0
-        && cfg->warn_percent > cfg->tolerance_percent;
+int validate_config(SystemConfig cfg) {
+    return isfinite(cfg.q0) && isfinite(cfg.tolerance_percent)
+        && isfinite(cfg.warn_percent) && cfg.q0 > 0.0
+        && cfg.tolerance_percent >= 0.0
+        && cfg.warn_percent > cfg.tolerance_percent;
 }
 
 /** Реализует кусочно-заданную математическую модель.
@@ -129,9 +142,9 @@ double calculate_q(double x) {
 }
 
 /** Определяет состояние процесса по отклонению Q от Q0.
- * q_val — показатель качества; cfg — адрес настроек.
+ * q_val — показатель качества; cfg — настройки, передаваемые по значению.
  * Возвращает StateResult: состояние и процент абсолютного отклонения. */
-StateResult get_state_code(double q_val, const SystemConfig* cfg) {
+StateResult evaluate_state(double q_val, SystemConfig cfg) {
     StateResult result = { STATE_SYS_ERR, 0.0 };
     double tolerance;
     double warning;
@@ -139,14 +152,14 @@ StateResult get_state_code(double q_val, const SystemConfig* cfg) {
 
     if (!validate_config(cfg) || !isfinite(q_val)) return result;
 
-    diff = fabs(q_val - cfg->q0);
-    result.deviation_percent = (diff / cfg->q0) * 100.0;
-    tolerance = cfg->q0 * (cfg->tolerance_percent / 100.0);
-    warning = cfg->q0 * (cfg->warn_percent / 100.0);
+    diff = fabs(q_val - cfg.q0);
+    result.deviation_percent = (diff / cfg.q0) * 100.0;
+    tolerance = cfg.q0 * (cfg.tolerance_percent / 100.0);
+    warning = cfg.q0 * (cfg.warn_percent / 100.0);
 
-    if (q_val >= cfg->q0 - tolerance && q_val <= cfg->q0 + tolerance)
+    if (q_val >= cfg.q0 - tolerance && q_val <= cfg.q0 + tolerance)
         result.state = STATE_NORMAL;
-    else if (q_val >= cfg->q0 - warning && q_val <= cfg->q0 + warning)
+    else if (q_val >= cfg.q0 - warning && q_val <= cfg.q0 + warning)
         result.state = STATE_WARNING;
     else
         result.state = STATE_ALARM;
@@ -154,14 +167,17 @@ StateResult get_state_code(double q_val, const SystemConfig* cfg) {
     return result;
 }
 
-/** Накапливает статистику по одному новому значению без массива.
- * stats — предыдущий накопитель; q_val — новый Q; q0 — базовое Q0.
- * Возвращает обновленную структуру Statistics. */
-Statistics compute_statistics(Statistics stats, double q_val, double q0) {
-    if (q_val < q0) stats.count_below++;
-    stats.sum_dev += fabs(q_val - q0);
-    stats.analyzed++;
-    return stats;
+/** Выбирает первые N_ANALYZE накопленных Q из успешного сеанса.
+ * result — адрес большого результата мониторинга; q0 — база сравнения.
+ * Возвращает статистику по выбранному набору или по пустому набору. */
+Statistics analyze_monitor(const MonitorResult* result, double q0) {
+    int count;
+
+    if (!result || result->status != MONITOR_OK || result->received <= 0
+        || result->received > N_MEASUREMENTS)
+        return compute_statistics(NULL, 0, q0);
+    count = result->received < N_ANALYZE ? result->received : N_ANALYZE;
+    return compute_statistics(result->q_values, count, q0);
 }
 
 /** Читает пункт меню из stdin и проверяет его целочисленность и диапазон.
@@ -171,9 +187,9 @@ ReadStatus read_menu_choice(MenuChoice* choice) {
     ReadStatus status;
 
     if (!choice) return READ_IO_ERROR;
-    status = read_manual(&value);
+    status = read_manual_line(&value);
     if (status != READ_OK) return status;
-    if (value < MENU_FILE || value > MENU_STDIN || value != (int)value)
+    if (value < MENU_FILE || value > MENU_STATISTICS || value != (int)value)
         return READ_BAD_VALUE;
     *choice = (MenuChoice)(int)value;
     return READ_OK;
@@ -181,7 +197,7 @@ ReadStatus read_menu_choice(MenuChoice* choice) {
 
 /** Проверяет x, вычисляет Q и определяет состояние по cfg.
  * number — номер замера (0 для ручного режима). Возвращает готовый замер. */
-Measurement process_measurement(double x, int number, const SystemConfig* cfg) {
+Measurement process_measurement(double x, int number, SystemConfig cfg) {
     Measurement m = { MEASURE_OK, 0, 0.0, 0.0,{ STATE_SYS_ERR, 0.0 } };
 
     m.number = number;
@@ -190,7 +206,7 @@ Measurement process_measurement(double x, int number, const SystemConfig* cfg) {
     else if (!validate_x(x)) m.status = MEASURE_OUT_OF_RANGE;
     else {
         m.q = calculate_q(x);
-        m.control = get_state_code(m.q, cfg);
+        m.control = evaluate_state(m.q, cfg);
     }
     return m;
 }
@@ -198,7 +214,7 @@ Measurement process_measurement(double x, int number, const SystemConfig* cfg) {
 /** Выполняет цикл ручной проверки по cfg, используя функции интерфейса.
  * prompt выводит приглашение, handler получает результат или ошибку.
  * Возвращает READ_OK при вводе 0, READ_EOF или READ_IO_ERROR. */
-ReadStatus run_manual(const SystemConfig* cfg, InputPrompt prompt,
+ReadStatus run_manual(SystemConfig cfg, InputPrompt prompt,
     MeasurementHandler handler) {
     Measurement m = { MEASURE_BAD_VALUE, 0, 0.0, 0.0,{ STATE_SYS_ERR, 0.0 } };
     ReadStatus status;
@@ -206,7 +222,7 @@ ReadStatus run_manual(const SystemConfig* cfg, InputPrompt prompt,
 
     while (1) {
         if (prompt) prompt(INPUT_X, 0.0);
-        status = read_manual(&x);
+        status = read_manual_line(&x);
         if (status == READ_EOF || status == READ_IO_ERROR) return status;
         if (status == READ_OK && x == 0.0) return READ_OK;
         if (status == READ_BAD_VALUE) {
@@ -219,7 +235,7 @@ ReadStatus run_manual(const SystemConfig* cfg, InputPrompt prompt,
         else {
             m = process_measurement(x, 0, cfg);
         }
-        if (handler) handler(&m);
+        if (handler) handler(m);
     }
 }
 
@@ -241,22 +257,22 @@ ConfigStatus configure_system(SystemConfig* cfg, InputPrompt prompt) {
         default: target = &pending.warn_percent; break;
         }
         if (prompt) prompt(field, *target);
-        status = read_manual(target);
+        status = read_manual_line(target);
         if (status == READ_EOF) return CONFIG_EOF;
         if (status == READ_IO_ERROR) return CONFIG_IO_ERROR;
         if (status != READ_OK) return CONFIG_BAD_INPUT;
     }
-    if (!validate_config(&pending)) return CONFIG_INVALID;
+    if (!validate_config(pending)) return CONFIG_INVALID;
     *cfg = pending;
     return CONFIG_OK;
 }
 
 /** Обрабатывает поток по cfg; handler получает каждый результат измерения.
- * Хранит только текущий замер и накопитель. Возвращает результат сеанса.
+ * Сохраняет корректные значения Q в массиве результата. Возвращает результат сеанса.
  * Не закрывает поток и не выводит текст. */
-MonitorResult monitor_stream(FILE* stream, const SystemConfig* cfg,
+MonitorResult monitor_stream(FILE* stream, SystemConfig cfg,
     MeasurementHandler handler) {
-    MonitorResult result = { MONITOR_OK, 0,{ 0, 0, 0.0 }, 0.0, 0 };
+    MonitorResult result = { MONITOR_OK, 0, { 0.0 }, 0 };
     Measurement m;
     ReadStatus status;
     double x;
@@ -284,25 +300,22 @@ MonitorResult monitor_stream(FILE* stream, const SystemConfig* cfg,
             m.control.state = STATE_SYS_ERR;
             m.control.deviation_percent = 0.0;
         }
-        if (handler) handler(&m);
+        if (handler) handler(m);
         if (m.status != MEASURE_OK) {
             result.status = MONITOR_MEASUREMENT_ERROR;
             return result;
         }
-        if (result.received < N_ANALYZE)
-            result.stats = compute_statistics(result.stats, m.q, cfg->q0);
+        result.q_values[result.received] = m.q;
         result.received++;
     }
-    if (result.stats.analyzed > 0)
-        result.avg_dev = result.stats.sum_dev / result.stats.analyzed;
     return result;
 }
 
 /** Открывает filename и запускает мониторинг по cfg с обработчиком handler.
  * Закрывает файл после чтения. Возвращает итог, включая ошибки файла. */
-MonitorResult monitor_file(const char* filename, const SystemConfig* cfg,
+MonitorResult monitor_file(const char* filename, SystemConfig cfg,
     MeasurementHandler handler) {
-    MonitorResult result = { MONITOR_OPEN_ERROR, 0,{ 0, 0, 0.0 }, 0.0, 0 };
+    MonitorResult result = { MONITOR_OPEN_ERROR, 0, { 0.0 }, 0 };
     FILE* file;
 
     if (!filename) return result;
@@ -313,32 +326,14 @@ MonitorResult monitor_file(const char* filename, const SystemConfig* cfg,
     return result;
 }
 
-/** Направляет filename в файловый мониторинг или stdin для аргумента "-".
- * interactive включает очистку остатка строки; cfg — настройки,
- * handler — обработчик измерений. Возвращает итог мониторинга. */
-MonitorResult monitor_source(const char* filename, const SystemConfig* cfg,
-    int interactive, MeasurementHandler handler) {
-    MonitorResult result;
-    int c;
-
-    if (!filename || strcmp(filename, "-") != 0)
-        return monitor_file(filename, cfg, handler);
-    result = monitor_stream(stdin, cfg, handler);
-    if (interactive && stdin_status() == READ_OK) {
-        while ((c = getchar()) != '\n' && c != EOF) {}
-        if (ferror(stdin)) {
-            result.status = MONITOR_MEASUREMENT_ERROR;
-        }
-    }
-    return result;
-}
-
-/** Проверяет индикаторы ошибок и конца стандартного потока.
- * Параметров нет. Возвращает READ_IO_ERROR, READ_EOF или READ_OK. */
-ReadStatus stdin_status(void) {
-    if (ferror(stdin)) return READ_IO_ERROR;
-    if (feof(stdin)) return READ_EOF;
-    return READ_OK;
+/** Выбирает источник измерений: файл filename или stdin для имени "-".
+ * cfg — настройки по значению; handler — обработчик измерений.
+ * Возвращает итог мониторинга, не очищает stdin и не выводит текст. */
+MonitorResult monitor_source(const char* filename, SystemConfig cfg,
+    MeasurementHandler handler) {
+    if (filename && strcmp(filename, "-") == 0)
+        return monitor_stream(stdin, cfg, handler);
+    return monitor_file(filename, cfg, handler);
 }
 
 /* Вспомогательные функции консольного вывода. */
@@ -374,46 +369,46 @@ void show_prompt(InputField field, double current) {
 
 /** Выводит готовый замер m или сообщение об ошибке в stderr.
  * Вызывается после каждого измерения в обоих режимах. Возвращаемого значения нет. */
-void show_measurement(const Measurement* m) {
-    if (m->number > 0) fprintf(stderr, "[Замер %2d] ", m->number);
-    switch (m->status) {
+void show_measurement(Measurement m) {
+    if (m.number > 0) fprintf(stderr, "[Замер %2d] ", m.number);
+    switch (m.status) {
     case MEASURE_BAD_VALUE:
         fprintf(stderr, "Некорректное число."); break;
     case MEASURE_OUT_OF_RANGE:
-        fprintf(stderr, "X = %.2f вне диапазона датчика.", m->x); break;
+        fprintf(stderr, "X = %.2f вне диапазона датчика.", m.x); break;
     case MEASURE_IO_ERROR:
         fprintf(stderr, "Ошибка чтения потока."); break;
     case MEASURE_INVALID_CONFIG:
         fprintf(stderr, "Некорректные настройки."); break;
     case MEASURE_OK:
-        if (m->number == 0)
-            fprintf(stderr, "Результат: Q = %.2f | ", m->q);
-#ifdef DEBUG
-        else
-            fprintf(stderr, "X=%.2f -> Q=%.2f | ", m->x, m->q);
-#endif
+        fprintf(stderr, "X=%.2f -> Q=%.2f | ", m.x, m.q);
         fprintf(stderr, "Отклонение: %.2f%% | Статус: %s\n",
-            m->control.deviation_percent, state_text(m->control.state));
+            m.control.deviation_percent, state_text(m.control.state));
         return;
     }
-    if (m->number > 0) fprintf(stderr, " Состояние: %s", state_text(STATE_SYS_ERR));
+    if (m.number > 0) fprintf(stderr, " Состояние: %s", state_text(STATE_SYS_ERR));
     fprintf(stderr, "\n");
 }
 
-/** Выводит итог result и диагностику источника source по настройкам cfg.
+/** Обработчик замеров при чтении файла для статистики.
+ * m — результат текущего измерения. Выводит только ошибки в stderr;
+ * корректные замеры не печатает. Ничего не возвращает. */
+void show_measurement_error(Measurement m) {
+    if (m.status != MEASURE_OK)
+        show_measurement(m);
+}
+
+/** Выводит итог result и диагностику источника source.
+ * result — адрес большого результата с массивом; source — имя источника.
  * Не вычисляет статистику. Возвращаемого значения нет. */
-void show_monitor_result(MonitorResult result, const char* source,
-    const SystemConfig* cfg) {
-    switch (result.status) {
+void show_monitor_result(const MonitorResult* result, const char* source) {
+    switch (result->status) {
     case MONITOR_OK:
-        if (result.ended_by_eof)
+        if (result->ended_by_eof)
             fprintf(stderr, "[СИСТЕМА] Конец потока. Получено %d из %d замеров.\n",
-                result.received, N_MEASUREMENTS);
+                result->received, N_MEASUREMENTS);
         fprintf(stderr, "----------------------------------------------------------\n");
-        fprintf(stderr, "Итог: Получено %d измерений.\n", result.received);
-        fprintf(stderr, "Проанализировано %d значений.\n", result.stats.analyzed);
-        fprintf(stderr, "Значений ниже Q0(%.1f): %d\n", cfg->q0, result.stats.count_below);
-        fprintf(stderr, "Среднее абсолютное отклонение: %.2f\n", result.avg_dev);
+        fprintf(stderr, "Итог: Получено %d измерений.\n", result->received);
         return;
     case MONITOR_EMPTY:
         fprintf(stderr, "[СИСТЕМА] %s не содержит данных.\n",
@@ -432,4 +427,17 @@ void show_monitor_result(MonitorResult result, const char* source,
         return;
     }
     fprintf(stderr, "Состояние: %s\n", state_text(STATE_SYS_ERR));
+}
+
+/** Выводит рассчитанную статистику stats относительно базового q0.
+ * Для пустого набора сообщает об отсутствии данных. Ничего не возвращает. */
+void show_statistics(Statistics stats, double q0) {
+    fprintf(stderr, "\n--- СТАТИСТИЧЕСКИЙ АНАЛИЗ ---\n");
+    if (stats.analyzed == 0) {
+        fprintf(stderr, "Нет данных для статистического анализа.\n");
+        return;
+    }
+    fprintf(stderr, "Проанализировано %d значений.\n", stats.analyzed);
+    fprintf(stderr, "Значений ниже Q0(%.1f): %d\n", q0, stats.count_below);
+    fprintf(stderr, "Среднее абсолютное отклонение: %.2f\n", stats.avg_dev);
 }

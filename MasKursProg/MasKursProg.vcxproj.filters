@@ -21,9 +21,15 @@
     <ClCompile Include="kp.c">
       <Filter>Исходные файлы</Filter>
     </ClCompile>
+    <ClCompile Include="statistics.c">
+      <Filter>Исходные файлы</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="kp.h">
+      <Filter>Файлы заголовков</Filter>
+    </ClInclude>
+    <ClInclude Include="statistics.h">
       <Filter>Файлы заголовков</Filter>
     </ClInclude>
   </ItemGroup>
