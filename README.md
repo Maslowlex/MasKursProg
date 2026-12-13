@@ -54,7 +54,7 @@ $$Q(X) =
 
 ### Блок-схема Q[] → заданный интервал → STATISTICS
 
-<img width="636" height="919" alt="image" src="https://github.com/user-attachments/assets/8df4487d-d115-48f4-835b-03c502960718" />
+<img width="578" height="896" alt="image" src="https://github.com/user-attachments/assets/4c1a4163-6b25-44a8-ae43-98e36daea853" />
 
 ### Блок-схема чтение файла
 
