@@ -43,7 +43,7 @@ int main(int argc, char** argv) {
         printf("  Допуск нормы = %.1f%%\n", config.tolerance_percent);
         printf("  Порог предупр = %.1f%%\n", config.warn_percent);
         printf("==========================================================\n");
-        printf("1. Запустить мониторинг из файла %s\n", DATA_FILENAME);
+        printf("1. Запустить мониторинг %s\n", DATA_FILENAME);
         printf("2. Ручной ввод (проверка одного значения)\n");
         printf("3. Настроить пороги\n");
         printf("4. Выход\n");
@@ -90,7 +90,7 @@ int main(int argc, char** argv) {
             break;
         case MENU_STDIN:
             printf("\nВведите до %d чисел через пробел или перевод строки.\n", N_MEASUREMENTS);
-            printf("Для окончания раньше лимита: Ctrl+Z и Enter (Windows).\n");
+            printf("Для окончания раньше лимита: Ctrl+Z и Enter.\n");
             printf("Ошибочное значение завершает текущий сеанс мониторинга.\n");
             fflush(stdout);
             result = monitor_source("-", config, show_measurement);
@@ -118,6 +118,6 @@ int main(int argc, char** argv) {
         }
         if (status == READ_EOF) break;
     }
-    fprintf(stderr, "Завершение работы пульта.\n");
+    fprintf(stderr, "Завершение работы.\n");
     return EXIT_SUCCESS;
 }
