@@ -161,6 +161,10 @@ $$
 
 ## Работа программы
 
+<img width="884" height="447" alt="image" src="https://github.com/user-attachments/assets/071e5ebc-b693-47b1-a2f5-b46bb0ed704e" />
+
+<img width="554" height="168" alt="image" src="https://github.com/user-attachments/assets/31859818-3264-4c88-9afc-e95b42c3807e" />
+
 ## Информация о разработчике
 
 ### Маслов Александр Евгеньевич бИЦТ-262
