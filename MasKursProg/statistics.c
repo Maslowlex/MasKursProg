@@ -3,6 +3,16 @@
 #include <math.h>
 #include "statistics.h"
 
+/** Сохраняет q в *sample, если ещё не накоплены первые N_ANALYZE значений.
+ * sample — изменяемая выборка для статистики, q — вычисленный показатель Q.
+ * Возвращаемого значения нет. */
+void collect_statistics(StatisticsSample* sample, double q) {
+    if (sample && sample->count >= 0 && sample->count < N_ANALYZE) {
+        sample->q_values[sample->count] = q;
+        sample->count++;
+    }
+}
+
 /** Подсчитывает число значений строго меньше базового Q0.
  * q_values — массив Q, count — количество анализируемых элементов,
  * q0 — базовое значение. Возвращает количество; для пустого набора — 0. */
@@ -31,16 +41,15 @@ double average_absolute_deviation(const double q_values[], int count, double q0)
     return sum_dev / count;
 }
 
-/** Объединяет две статистические характеристики в структуру Statistics.
- * q_values — массив Q, count — число выбранных элементов, q0 — база сравнения.
- * Возвращает количество проанализированных значений, число Q < Q0 и среднее.
- * Для пустого набора среднее не определено (NAN). */
-Statistics compute_statistics(const double q_values[], int count, double q0) {
+/** Объединяет две характеристики заполненной части выборки sample.
+ * sample — массив и количество сохранённых Q; q0 — база сравнения.
+ * Возвращает Statistics; для пустого набора среднее не определено (NAN). */
+Statistics compute_statistics(const StatisticsSample* sample, double q0) {
     Statistics stats = { 0, 0, NAN };
 
-    if (!q_values || count <= 0) return stats;
-    stats.analyzed = count;
-    stats.count_below = count_below_q0(q_values, count, q0);
-    stats.avg_dev = average_absolute_deviation(q_values, count, q0);
+    if (!sample || sample->count <= 0 || sample->count > N_ANALYZE) return stats;
+    stats.analyzed = sample->count;
+    stats.count_below = count_below_q0(sample->q_values, sample->count, q0);
+    stats.avg_dev = average_absolute_deviation(sample->q_values, sample->count, q0);
     return stats;
 }
