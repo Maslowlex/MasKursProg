@@ -38,12 +38,12 @@ int main(int argc, char** argv) {
         printf("  Допуск нормы = %.1f%%\n", config.tolerance_percent);
         printf("  Порог предупр = %.1f%%\n", config.warn_percent);
         printf("==========================================================\n");
-        printf("1. Запустить мониторинг %s\n", DATA_FILENAME);
+        printf("1. Запустить мониторинг \n");
         printf("2. Ручной ввод (проверка одного значения)\n");
         printf("3. Настроить пороги\n");
         printf("4. Выход\n");
         printf("5. Мониторинг из стандартного потока (stdin)\n");
-        printf("6. Рассчитать статистику из файла %s\n", DATA_FILENAME);
+        printf("6. Рассчитать статистику\n");
         printf("Ваш выбор: ");
         fflush(stdout);
 
