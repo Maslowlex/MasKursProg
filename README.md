@@ -91,7 +91,8 @@ monitoring_kt4/
 <img width="789" height="927" alt="image" src="https://github.com/user-attachments/assets/3a0d412a-b7a9-460e-8fab-faff27f4858f" />
 
 ### Проверка трёх значений
-<img width="558" height="278" alt="image" src="https://github.com/user-attachments/assets/cec4a98e-b4b7-44e2-89ef-2f98eb5cb8c7" />
+
+<img width="532" height="120" alt="image" src="https://github.com/user-attachments/assets/7260b7fa-6194-4b1a-ae7c-bfc78e95d875" />
 
 **1. Нормальное значение (\(X = 500\))**
 Ожидаемый результат: попадание в диапазон нормы.
