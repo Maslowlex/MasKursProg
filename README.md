@@ -80,7 +80,7 @@ monitoring_kt4/
 
 ### Блок-схема X → f(X) → Q → CONTROL → STATE
 
-<img width="920" height="1082" alt="kurs1 drawio" src="https://github.com/user-attachments/assets/64703f39-6f77-47d0-a1a3-655fee3f13a9" />
+![Uploading image.png…]()
 
 ### Блок-схема Q[] → заданный интервал → STATISTICS
 
