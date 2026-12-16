@@ -61,7 +61,7 @@ int main(int argc, char** argv) {
 
         switch (choice) {
         case MENU_FILE:
-            fprintf(stderr, "\n--- ЗАПУСК МОНИТОРИНГА ИЗ ФАЙЛА ---\n");
+            fprintf(stderr, "\n--- ЗАПУСК МОНИТОРИНГА---\n");
             result = monitor_file(DATA_FILENAME, config, show_measurement, 1);
             report_monitor_result(&result, DATA_FILENAME, config.q0);
             break;
@@ -93,7 +93,7 @@ int main(int argc, char** argv) {
             else status = READ_OK;
             break;
         case MENU_STATISTICS:
-            fprintf(stderr, "\n--- ЧТЕНИЕ ДАННЫХ ДЛЯ СТАТИСТИКИ ИЗ %s ---\n", DATA_FILENAME);
+            fprintf(stderr, "\n--- ЧТЕНИЕ ДАННЫХ ДЛЯ СТАТИСТИКИ ---\n");
             result = monitor_file(DATA_FILENAME, config, show_measurement, 0);
             report_monitor_result(&result, DATA_FILENAME, config.q0);
             break;
