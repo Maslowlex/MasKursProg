@@ -39,7 +39,7 @@ typedef enum {
 
 typedef struct {
     MeasurementStatus status;
-    int number; 
+    int number;
     double x;
     double q;
     StateResult control;
@@ -88,24 +88,25 @@ ReadStatus run_manual(SystemConfig cfg, InputPrompt prompt,
 /** Изменяет *cfg после проверки ввода с prompt; возвращает статус настройки. */
 ConfigStatus configure_system(SystemConfig* cfg, InputPrompt prompt);
 /** Обрабатывает stream по cfg с handler; verbose управляет выводом замеров,
- * interactive — очисткой строки stdin. Возвращает итог, не закрывая поток. */
+ * interactive — очисткой строки stdin; with_statistics — расчётом статистики.
+ * Возвращает итог, не закрывая поток. */
 MonitorResult monitor_stream(FILE* stream, SystemConfig cfg,
-    MeasurementHandler handler, int verbose, int interactive);
+    MeasurementHandler handler, int verbose, int interactive, int with_statistics);
 /** Обрабатывает файл filename по cfg с handler; verbose управляет выводом замеров.
- * Возвращает итог и закрывает файл. */
+ * with_statistics включает расчёт статистики. Возвращает итог и закрывает файл. */
 MonitorResult monitor_file(const char* filename, SystemConfig cfg,
-    MeasurementHandler handler, int verbose);
-/** Выбирает filename или stdin; cfg, handler, verbose и interactive — параметры мониторинга.
+    MeasurementHandler handler, int verbose, int with_statistics);
+/** Выбирает filename или stdin; cfg, handler, verbose, interactive и with_statistics — параметры мониторинга.
  * Возвращает итог. */
 MonitorResult monitor_source(const char* filename, SystemConfig cfg,
-    MeasurementHandler handler, int verbose, int interactive);
+    MeasurementHandler handler, int verbose, int interactive, int with_statistics);
 
 /** Выводит приглашение для field с текущим значением current; ничего не возвращает. */
 void show_prompt(InputField field, double current);
 /** Выводит замер measurement или ошибку в stderr; ничего не возвращает. */
 void show_measurement(Measurement measurement);
-/** Выводит итог result для source и статистику относительно q0 в stderr. */
-void report_monitor_result(const MonitorResult* result, const char* source, double q0);
+/** Выводит итог result для source в stderr; with_statistics включает вывод статистики относительно q0. */
+void report_monitor_result(const MonitorResult* result, const char* source, double q0, int with_statistics);
 /** Выводит статистику stats относительно q0 в stderr. */
 void show_statistics(Statistics stats, double q0);
 

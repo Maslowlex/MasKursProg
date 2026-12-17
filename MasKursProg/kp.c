@@ -124,7 +124,7 @@ ReadStatus read_menu_choice(MenuChoice* choice) {
 /** Формирует замер с заданным статусом и номером, без вычисленного Q.
  * Используется при ошибках чтения в ручном и потоковом режимах. */
 static Measurement make_error_measurement(MeasurementStatus status, int number) {
-    Measurement m = { MEASURE_OK, 0, 0.0, 0.0, { STATE_SYS_ERR, 0.0 } };
+    Measurement m = { MEASURE_OK, 0, 0.0, 0.0,{ STATE_SYS_ERR, 0.0 } };
     m.status = status;
     m.number = number;
     return m;
@@ -198,11 +198,12 @@ ConfigStatus configure_system(SystemConfig* cfg, InputPrompt prompt) {
 
 /** Последовательно обрабатывает stream (не более 70 измерений) по cfg.
  * handler выводит замер; verbose = 0 подавляет корректные замеры.
+ * with_statistics управляет накоплением и расчётом статистики.
  * interactive = 1 позволяет дочитать строку stdin при выходе в меню.
- * Передаёт первые 30 Q в статистический модуль; возвращает итог и готовые характеристики. */
+ * При включённой статистике передаёт первые 30 Q в статистический модуль; возвращает итог. */
 MonitorResult monitor_stream(FILE* stream, SystemConfig cfg,
-    MeasurementHandler handler, int verbose, int interactive) {
-    MonitorResult result = { MONITOR_OK, 0, { 0, 0, 0.0 }, 0 };
+    MeasurementHandler handler, int verbose, int interactive, int with_statistics) {
+    MonitorResult result = { MONITOR_OK, 0,{ 0, 0, 0.0 }, 0 };
     StatisticsSample sample = { { 0.0 }, 0 };
     Measurement m;
     ReadStatus status;
@@ -235,7 +236,8 @@ MonitorResult monitor_stream(FILE* stream, SystemConfig cfg,
             break;
         }
 
-        collect_statistics(&sample, m.q);
+        if (with_statistics)
+            collect_statistics(&sample, m.q);
         result.received++;
     }
 
@@ -246,37 +248,39 @@ MonitorResult monitor_stream(FILE* stream, SystemConfig cfg,
         if (flush_stdin_line() == READ_IO_ERROR)
             result.status = MONITOR_MEASUREMENT_ERROR;
     }
-    if (result.status == MONITOR_OK)
+    if (with_statistics && result.status == MONITOR_OK)
         result.stats = compute_statistics(&sample, cfg.q0);
     return result;
 }
 
 /** Открывает filename в режиме чтения, вызывает monitor_stream и закрывает файл.
  * cfg — настройки; handler — обработчик; verbose — вывод замеров.
+ * with_statistics управляет расчётом статистики.
  * Возвращает результат, включая ошибки открытия и закрытия. */
 MonitorResult monitor_file(const char* filename, SystemConfig cfg,
-    MeasurementHandler handler, int verbose) {
-    MonitorResult result = { MONITOR_OPEN_ERROR, 0, { 0, 0, 0.0 }, 0 };
+    MeasurementHandler handler, int verbose, int with_statistics) {
+    MonitorResult result = { MONITOR_OPEN_ERROR, 0,{ 0, 0, 0.0 }, 0 };
     FILE* file;
 
     if (!filename) return result;
     file = fopen(filename, "r");
     if (!file) return result;
-    result = monitor_stream(file, cfg, handler, verbose, 0);
+    result = monitor_stream(file, cfg, handler, verbose, 0, with_statistics);
     if (fclose(file) != 0) {
         result.status = MONITOR_CLOSE_ERROR;
-        result.stats = compute_statistics(NULL, cfg.q0);
+        if (with_statistics)
+            result.stats = compute_statistics(NULL, cfg.q0);
     }
     return result;
 }
 
 /** Выбирает stdin для "-" или файл filename; возвращает итог мониторинга.
- * cfg, handler, verbose и interactive передаются потоковому модулю. */
+ * cfg, handler, verbose, interactive и with_statistics передаются потоковому модулю. */
 MonitorResult monitor_source(const char* filename, SystemConfig cfg,
-    MeasurementHandler handler, int verbose, int interactive) {
+    MeasurementHandler handler, int verbose, int interactive, int with_statistics) {
     if (filename && strcmp(filename, "-") == 0)
-        return monitor_stream(stdin, cfg, handler, verbose, interactive);
-    return monitor_file(filename, cfg, handler, verbose);
+        return monitor_stream(stdin, cfg, handler, verbose, interactive, with_statistics);
+    return monitor_file(filename, cfg, handler, verbose, with_statistics);
 }
 
 /* Вспомогательные функции консольного вывода. */
@@ -333,9 +337,10 @@ void show_measurement(Measurement m) {
     fprintf(stderr, "\n");
 }
 
-/** Выводит итог result, диагностику источника source и готовую статистику по q0.
- * При ошибке статистика не публикуется. Возвращаемого значения нет. */
-void report_monitor_result(const MonitorResult* result, const char* source, double q0) {
+/** Выводит итог result и диагностику источника source.
+ * with_statistics включает вывод статистики по q0; при ошибке сообщает об отсутствии данных.
+ * Возвращаемого значения нет. */
+void report_monitor_result(const MonitorResult* result, const char* source, double q0, int with_statistics) {
     switch (result->status) {
     case MONITOR_OK:
         if (result->ended_by_eof)
@@ -343,7 +348,7 @@ void report_monitor_result(const MonitorResult* result, const char* source, doub
                 result->received, N_MEASUREMENTS);
         fprintf(stderr, "----------------------------------------------------------\n");
         fprintf(stderr, "Итог: Получено %d измерений.\n", result->received);
-        show_statistics(result->stats, q0);
+        if (with_statistics) show_statistics(result->stats, q0);
         return;
     case MONITOR_EMPTY:
         fprintf(stderr, "[СИСТЕМА] %s не содержит данных.\n",
@@ -364,7 +369,7 @@ void report_monitor_result(const MonitorResult* result, const char* source, doub
     }
     if (result->status != MONITOR_MEASUREMENT_ERROR)
         fprintf(stderr, "Состояние: %s\n", state_text(STATE_SYS_ERR));
-    show_statistics(result->stats, q0);
+    if (with_statistics) show_statistics(result->stats, q0);
 }
 
 /** Выводит рассчитанную статистику stats относительно базового q0.

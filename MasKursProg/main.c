@@ -10,7 +10,7 @@ int main(int argc, char** argv) {
     MenuChoice choice;
     ReadStatus status;
     ConfigStatus config_status;
-    MonitorResult result = { MONITOR_EMPTY, 0, { 0, 0, 0.0 }, 0 };
+    MonitorResult result = { MONITOR_EMPTY, 0,{ 0, 0, 0.0 }, 0 };
 
     setlocale(LC_ALL, "Russian");
     setlocale(LC_NUMERIC, "C");
@@ -20,8 +20,8 @@ int main(int argc, char** argv) {
         return EXIT_FAILURE;
     }
     if (argc == 2) {
-        result = monitor_source(argv[1], config, show_measurement, 1, 0);
-        report_monitor_result(&result, argv[1], config.q0);
+        result = monitor_source(argv[1], config, show_measurement, 1, 0, 1);
+        report_monitor_result(&result, argv[1], config.q0, 1);
         return result.status == MONITOR_OK ? EXIT_SUCCESS : EXIT_FAILURE;
     }
 
@@ -62,8 +62,8 @@ int main(int argc, char** argv) {
         switch (choice) {
         case MENU_FILE:
             fprintf(stderr, "\n--- ЗАПУСК МОНИТОРИНГА---\n");
-            result = monitor_file(DATA_FILENAME, config, show_measurement, 1);
-            report_monitor_result(&result, DATA_FILENAME, config.q0);
+            result = monitor_file(DATA_FILENAME, config, show_measurement, 1, 0);
+            report_monitor_result(&result, DATA_FILENAME, config.q0, 0);
             break;
         case MENU_MANUAL:
             printf("\n--- ПРОВЕРКА ОДНОГО ЗНАЧЕНИЯ ---\n");
@@ -86,16 +86,16 @@ int main(int argc, char** argv) {
             printf("Для окончания раньше лимита: Ctrl+Z и Enter.\n");
             printf("Ошибочное значение завершает текущий сеанс мониторинга.\n");
             fflush(stdout);
-            result = monitor_source("-", config, show_measurement, 1, 1);
-            report_monitor_result(&result, "-", config.q0);
+            result = monitor_source("-", config, show_measurement, 1, 1, 1);
+            report_monitor_result(&result, "-", config.q0, 1);
             if (ferror(stdin)) status = READ_IO_ERROR;
             else if (feof(stdin)) status = READ_EOF;
             else status = READ_OK;
             break;
         case MENU_STATISTICS:
             fprintf(stderr, "\n--- ЧТЕНИЕ ДАННЫХ ДЛЯ СТАТИСТИКИ ---\n");
-            result = monitor_file(DATA_FILENAME, config, show_measurement, 0);
-            report_monitor_result(&result, DATA_FILENAME, config.q0);
+            result = monitor_file(DATA_FILENAME, config, show_measurement, 0, 1);
+            report_monitor_result(&result, DATA_FILENAME, config.q0, 1);
             break;
         default:
             break;
