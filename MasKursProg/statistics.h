@@ -1,7 +1,4 @@
-﻿#ifndef STATISTICS_H
-#define STATISTICS_H
-
-#define N_ANALYZE 30
+﻿#define N_ANALYZE 30
 
 /** Массив только для статистического анализа первых N_ANALYZE значений Q. */
 typedef struct {
@@ -29,5 +26,3 @@ double average_absolute_deviation(const double q_values[], int count, double q0)
 /** Вычисляет обе характеристики для заполненной части sample относительно q0.
  * Для пустого набора возвращает analyzed = 0, count_below = 0, avg_dev = NAN. */
 Statistics compute_statistics(const StatisticsSample* sample, double q0);
-
-#endif
