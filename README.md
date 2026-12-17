@@ -80,18 +80,19 @@ monitoring_kt4/
 
 ### Блок-схема X → f(X) → Q → CONTROL → STATE
 
-<img width="920" height="1082" alt="kurs1 drawio" src="https://github.com/user-attachments/assets/64703f39-6f77-47d0-a1a3-655fee3f13a9" />
+<img width="687" height="933" alt="image" src="https://github.com/user-attachments/assets/baee2b73-57c8-4264-9cb0-0e850ff22241" />
 
 ### Блок-схема Q[] → заданный интервал → STATISTICS
 
-<img width="578" height="896" alt="image" src="https://github.com/user-attachments/assets/4c1a4163-6b25-44a8-ae43-98e36daea853" />
+<img width="687" height="933" alt="image" src="https://github.com/user-attachments/assets/72cc487d-17ac-4d5b-afe9-0df858afd9d1" />
 
 ### Блок-схема чтение файла
 
-<img width="689" height="915" alt="image" src="https://github.com/user-attachments/assets/0648df50-96e3-4b5c-b46f-51c543ab96bf" />
+<img width="789" height="927" alt="image" src="https://github.com/user-attachments/assets/3a0d412a-b7a9-460e-8fab-faff27f4858f" />
 
 ### Проверка трёх значений
-<img width="558" height="278" alt="image" src="https://github.com/user-attachments/assets/cec4a98e-b4b7-44e2-89ef-2f98eb5cb8c7" />
+
+<img width="532" height="120" alt="image" src="https://github.com/user-attachments/assets/7260b7fa-6194-4b1a-ae7c-bfc78e95d875" />
 
 **1. Нормальное значение (\(X = 500\))**
 Ожидаемый результат: попадание в диапазон нормы.
@@ -130,7 +131,7 @@ $$
 \text{Отклонение} = \frac{|Q - Q_0|}{Q_0} \cdot 100\% = \frac{|63.00 - 45.0|}{45.0} \cdot 100\% = \frac{18.0}{45.0} \cdot 100\% = 40.00\%
 $$
 
-Так как \(40.00\% > 20\%\), состояние: **ТРЕВОГА**.
+Так как \(40.00\% > 20\%\), состояние: **АВАРИЯ**.
 
 ### Ручная проверка статистики
 
