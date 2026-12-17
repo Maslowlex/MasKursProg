@@ -88,7 +88,7 @@ monitoring_kt4/
 
 ### Блок-схема чтение файла
 
-<img width="789" height="927" alt="image" src="https://github.com/user-attachments/assets/3a0d412a-b7a9-460e-8fab-faff27f4858f" />
+<img width="665" height="940" alt="image" src="https://github.com/user-attachments/assets/8a572131-3c71-4e68-bd95-ccf6f04ebea8" />
 
 ### Проверка трёх значений
 
