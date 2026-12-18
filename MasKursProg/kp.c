@@ -65,7 +65,7 @@ ReadStatus read_manual_line(double* x) {
 /** Проверяет cfg обычными сравнениями, включая исключение NaN и Inf.
  * Верхняя граница Q0 защищает сумму 30 отклонений от переполнения.
  * Возвращает 1 при допустимых настройках, иначе 0. */
-int validate_config(SystemConfig cfg) {
+int validate_config(system_config_t cfg) {
     return cfg.q0 > 0.0 && cfg.q0 <= DBL_MAX / (N_ANALYZE + 1)
         && cfg.tolerance_percent >= 0.0
         && cfg.warn_percent > cfg.tolerance_percent
@@ -82,9 +82,9 @@ double calculate_q(double x) {
 
 /** Определяет состояние процесса по отклонению Q от Q0.
  * q_val — показатель качества; cfg — настройки, передаваемые по значению.
- * Возвращает StateResult: состояние и процент абсолютного отклонения. */
-StateResult evaluate_state(double q_val, SystemConfig cfg) {
-    StateResult result = { STATE_SYS_ERR, 0.0 };
+ * Возвращает state_result_t: состояние и процент абсолютного отклонения. */
+state_result_t evaluate_state(double q_val, system_config_t cfg) {
+    state_result_t result = { STATE_SYS_ERR, 0.0 };
     double tolerance;
     double warning;
     double diff;
@@ -123,8 +123,8 @@ ReadStatus read_menu_choice(MenuChoice* choice) {
 
 /** Формирует замер с заданным статусом и номером, без вычисленного Q.
  * Используется при ошибках чтения в ручном и потоковом режимах. */
-static Measurement make_error_measurement(MeasurementStatus status, int number) {
-    Measurement m = { MEASURE_OK, 0, 0.0, 0.0,{ STATE_SYS_ERR, 0.0 } };
+static measurement_t make_error_measurement(MeasurementStatus status, int number) {
+    measurement_t m = { MEASURE_OK, 0, 0.0, 0.0,{ STATE_SYS_ERR, 0.0 } };
     m.status = status;
     m.number = number;
     return m;
@@ -132,8 +132,8 @@ static Measurement make_error_measurement(MeasurementStatus status, int number) 
 
 /** Проверяет x, вычисляет Q и определяет состояние по cfg.
  * number — номер замера (0 для ручного режима). Возвращает готовый замер. */
-Measurement process_measurement(double x, int number, SystemConfig cfg) {
-    Measurement m = { MEASURE_OK, 0, 0.0, 0.0,{ STATE_SYS_ERR, 0.0 } };
+measurement_t process_measurement(double x, int number, system_config_t cfg) {
+    measurement_t m = { MEASURE_OK, 0, 0.0, 0.0,{ STATE_SYS_ERR, 0.0 } };
 
     m.number = number;
     m.x = x;
@@ -149,9 +149,9 @@ Measurement process_measurement(double x, int number, SystemConfig cfg) {
 /** Выполняет цикл ручной проверки по cfg, используя функции интерфейса.
  * prompt выводит приглашение, handler получает результат или ошибку.
  * Возвращает READ_OK при вводе 0, READ_EOF или READ_IO_ERROR. */
-ReadStatus run_manual(SystemConfig cfg, InputPrompt prompt,
+ReadStatus run_manual(system_config_t cfg, InputPrompt prompt,
     MeasurementHandler handler) {
-    Measurement m;
+    measurement_t m;
     ReadStatus status;
     double x;
 
@@ -171,8 +171,8 @@ ReadStatus run_manual(SystemConfig cfg, InputPrompt prompt,
 /** Получает три новых параметра; применяет их только после полной проверки.
  * cfg — изменяемые настройки; prompt — вывод приглашений.
  * Возвращает CONFIG_OK или конкретный статус ошибки/конца ввода. */
-ConfigStatus configure_system(SystemConfig* cfg, InputPrompt prompt) {
-    SystemConfig pending;
+ConfigStatus configure_system(system_config_t* cfg, InputPrompt prompt) {
+    system_config_t pending;
     ReadStatus status;
     InputField field;
     double* target;
@@ -201,11 +201,11 @@ ConfigStatus configure_system(SystemConfig* cfg, InputPrompt prompt) {
  * with_statistics управляет накоплением и расчётом статистики.
  * interactive = 1 позволяет дочитать строку stdin при выходе в меню.
  * При включённой статистике передаёт первые 30 Q в статистический модуль; возвращает итог. */
-MonitorResult monitor_stream(FILE* stream, SystemConfig cfg,
+monitor_result_t monitor_stream(FILE* stream, system_config_t cfg,
     MeasurementHandler handler, int verbose, int interactive, int with_statistics) {
-    MonitorResult result = { MONITOR_OK, 0,{ 0, 0, 0.0 }, 0 };
-    StatisticsSample sample = { { 0.0 }, 0 };
-    Measurement m;
+    monitor_result_t result = { MONITOR_OK, 0,{ 0, 0, 0.0 }, 0 };
+    statistics_sample_t sample = { { 0.0 }, 0 };
+    measurement_t m;
     ReadStatus status;
     double x;
     int line_end = 1;
@@ -257,9 +257,9 @@ MonitorResult monitor_stream(FILE* stream, SystemConfig cfg,
  * cfg — настройки; handler — обработчик; verbose — вывод замеров.
  * with_statistics управляет расчётом статистики.
  * Возвращает результат, включая ошибки открытия и закрытия. */
-MonitorResult monitor_file(const char* filename, SystemConfig cfg,
+monitor_result_t monitor_file(const char* filename, system_config_t cfg,
     MeasurementHandler handler, int verbose, int with_statistics) {
-    MonitorResult result = { MONITOR_OPEN_ERROR, 0,{ 0, 0, 0.0 }, 0 };
+    monitor_result_t result = { MONITOR_OPEN_ERROR, 0,{ 0, 0, 0.0 }, 0 };
     FILE* file;
 
     if (!filename) return result;
@@ -276,7 +276,7 @@ MonitorResult monitor_file(const char* filename, SystemConfig cfg,
 
 /** Выбирает stdin для "-" или файл filename; возвращает итог мониторинга.
  * cfg, handler, verbose, interactive и with_statistics передаются потоковому модулю. */
-MonitorResult monitor_source(const char* filename, SystemConfig cfg,
+monitor_result_t monitor_source(const char* filename, system_config_t cfg,
     MeasurementHandler handler, int verbose, int interactive, int with_statistics) {
     if (filename && strcmp(filename, "-") == 0)
         return monitor_stream(stdin, cfg, handler, verbose, interactive, with_statistics);
@@ -316,7 +316,7 @@ void show_prompt(InputField field, double current) {
 
 /** Выводит готовый замер m или сообщение об ошибке в stderr.
  * Вызывается после каждого измерения в обоих режимах. Возвращаемого значения нет. */
-void show_measurement(Measurement m) {
+void show_measurement(measurement_t m) {
     if (m.number > 0) fprintf(stderr, "[Замер %2d] ", m.number);
     switch (m.status) {
     case MEASURE_BAD_VALUE:
@@ -340,7 +340,7 @@ void show_measurement(Measurement m) {
 /** Выводит итог result и диагностику источника source.
  * with_statistics включает вывод статистики по q0; при ошибке сообщает об отсутствии данных.
  * Возвращаемого значения нет. */
-void report_monitor_result(const MonitorResult* result, const char* source, double q0, int with_statistics) {
+void report_monitor_result(const monitor_result_t* result, const char* source, double q0, int with_statistics) {
     switch (result->status) {
     case MONITOR_OK:
         if (result->ended_by_eof)
@@ -374,7 +374,7 @@ void report_monitor_result(const MonitorResult* result, const char* source, doub
 
 /** Выводит рассчитанную статистику stats относительно базового q0.
  * Для пустого набора сообщает об отсутствии данных. Ничего не возвращает. */
-void show_statistics(Statistics stats, double q0) {
+void show_statistics(statistics_t stats, double q0) {
     fprintf(stderr, "\n--- СТАТИСТИЧЕСКИЙ АНАЛИЗ ---\n");
     if (stats.analyzed == 0) {
         fprintf(stderr, "Нет данных для статистического анализа.\n");

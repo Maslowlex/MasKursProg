@@ -6,11 +6,11 @@
 
 /** Точка входа: вывод интерфейса и выбор функций обработки.*/
 int main(int argc, char** argv) {
-    SystemConfig config = { 45.0, 8.0, 20.0 };
+    system_config_t config = { 45.0, 8.0, 20.0 };
     MenuChoice choice;
     ReadStatus status;
     ConfigStatus config_status;
-    MonitorResult result = { MONITOR_EMPTY, 0,{ 0, 0, 0.0 }, 0 };
+    monitor_result_t result = { MONITOR_EMPTY, 0,{ 0, 0, 0.0 }, 0 };
 
     setlocale(LC_ALL, "Russian");
     setlocale(LC_NUMERIC, "C");

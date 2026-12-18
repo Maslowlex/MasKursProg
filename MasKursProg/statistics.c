@@ -6,7 +6,7 @@
 /** Сохраняет q в *sample, если ещё не накоплены первые N_ANALYZE значений.
  * sample — изменяемая выборка для статистики, q — вычисленный показатель Q.
  * Возвращаемого значения нет. */
-void collect_statistics(StatisticsSample* sample, double q) {
+void collect_statistics(statistics_sample_t* sample, double q) {
     if (sample && sample->count >= 0 && sample->count < N_ANALYZE) {
         sample->q_values[sample->count] = q;
         sample->count++;
@@ -43,9 +43,9 @@ double average_absolute_deviation(const double q_values[], int count, double q0)
 
 /** Объединяет две характеристики заполненной части выборки sample.
  * sample — массив и количество сохранённых Q; q0 — база сравнения.
- * Возвращает Statistics; для пустого набора среднее не определено (NAN). */
-Statistics compute_statistics(const StatisticsSample* sample, double q0) {
-    Statistics stats = { 0, 0, NAN };
+ * Возвращает statistics_t; для пустого набора среднее не определено (NAN). */
+statistics_t compute_statistics(const statistics_sample_t* sample, double q0) {
+    statistics_t stats = { 0, 0, NAN };
 
     if (!sample || sample->count <= 0 || sample->count > N_ANALYZE) return stats;
     stats.analyzed = sample->count;
