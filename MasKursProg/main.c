@@ -4,13 +4,21 @@
 #include <stdlib.h>
 #include "kp.h"
 
-/** Точка входа: вывод интерфейса и выбор функций обработки.*/
+/**
+ * Назначение: Управление программой: настройка локали, обработка аргументов запуска и выбор режима
+ *   в главном меню.
+ * Параметры:
+ *   argc - количество аргументов командной строки.
+ *   argv - массив строк аргументов командной строки.
+ * Возвращает: EXIT_SUCCESS при штатном завершении, EXIT_FAILURE при ошибке запуска или стандартного
+ *   потока; при запуске с аргументом — код успеха или ошибки мониторинга.
+ */
 int main(int argc, char** argv) {
     system_config_t config = { 45.0, 8.0, 20.0 };
     MenuChoice choice;
     ReadStatus status;
     ConfigStatus config_status;
-    monitor_result_t result = { MONITOR_EMPTY, 0,{ 0, 0, 0.0 }, 0 };
+    monitor_result_t result;
 
     setlocale(LC_ALL, "Russian");
     setlocale(LC_NUMERIC, "C");
