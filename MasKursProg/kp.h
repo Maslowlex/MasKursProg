@@ -27,14 +27,18 @@ typedef struct {
     double warn_percent;
 } system_config_t;
 
+typedef enum {
+    VIOLATION_NONE, VIOLATION_TOLERANCE, VIOLATION_WARNING
+} ViolationCode;
+
 typedef struct {
     StateCode state;
     double deviation_percent;
+    ViolationCode violation;
 } state_result_t;
 
 typedef enum {
-    MEASURE_OK, MEASURE_BAD_VALUE, MEASURE_OUT_OF_RANGE, MEASURE_IO_ERROR,
-    MEASURE_INVALID_CONFIG
+    MEASURE_OK, MEASURE_BAD_VALUE, MEASURE_OUT_OF_RANGE, MEASURE_IO_ERROR
 } MeasurementStatus;
 
 typedef struct {
@@ -46,8 +50,7 @@ typedef struct {
 } measurement_t;
 
 typedef enum {
-    MONITOR_OK, MONITOR_EMPTY, MONITOR_OPEN_ERROR, MONITOR_CLOSE_ERROR,
-    MONITOR_MEASUREMENT_ERROR, MONITOR_INVALID_CONFIG
+    MONITOR_OK, MONITOR_EMPTY, MONITOR_OPEN_ERROR, MONITOR_MEASUREMENT_ERROR
 } MonitorStatus;
 
 typedef struct {
@@ -65,15 +68,10 @@ typedef enum {
     CONFIG_OK, CONFIG_BAD_INPUT, CONFIG_INVALID, CONFIG_EOF, CONFIG_IO_ERROR
 } ConfigStatus;
 
-/* Тип функции вывода приглашения для ввода. */
-typedef void (*InputPrompt)(InputField field, double current);
-/* Тип функции обработки результата измерения. */
-typedef void (*MeasurementHandler)(measurement_t measurement);
-
 /**
  * Назначение: Чтение числа стандартной функцией fscanf с проверкой следующего символа-разделителя.
  * Параметры:
- *   stream - указатель на входной поток.
+ *   stream - указатель на открытый входной поток.
  *   x - указатель для записи считанного числа.
  *   line_end - указатель на признак конца строки или потока (1 — конец, 0 — не достигнут).
  * Возвращает: READ_OK, READ_EOF, READ_BAD_VALUE или READ_IO_ERROR.
@@ -97,8 +95,7 @@ ReadStatus read_manual_line(double* x);
 ReadStatus read_menu_choice(MenuChoice* choice);
 
 /**
- * Назначение: Проверка допустимости настроек контроля и верхней границы Q0, защищающей сумму
- *   отклонений от переполнения.
+ * Назначение: Проверка допустимости настроек контроля при их вводе.
  * Параметры:
  *   cfg - настройки контроля (базовое Q0, допуск нормы и порог предупреждения).
  * Возвращает: 1 при допустимых настройках, иначе 0.
@@ -117,10 +114,9 @@ double calculate_q(double x);
  * Назначение: Определение состояния процесса по отклонению показателя качества от базового
  *   значения.
  * Параметры:
- *   q_val - рассчитанный показатель качества Q.
- *   cfg - настройки контроля (базовое Q0, допуск нормы и порог предупреждения).
- * Возвращает: структуру state_result_t с состоянием и процентом абсолютного отклонения; при
- *   некорректных данных — STATE_SYS_ERR с нулевым отклонением.
+ *   q_val - показатель качества Q, рассчитанный для допустимого X.
+ *   cfg - предварительно проверенные настройки контроля.
+ * Возвращает: структуру state_result_t с состоянием, процентом отклонения и нарушенным порогом.
  */
 state_result_t evaluate_state(double q_val, system_config_t cfg);
 
@@ -139,68 +135,61 @@ measurement_t process_measurement(double x, int number, system_config_t cfg);
  *   завершения потока.
  * Параметры:
  *   cfg - настройки контроля (базовое Q0, допуск нормы и порог предупреждения).
- *   prompt - указатель на функцию вывода приглашений; NULL отключает вывод.
- *   handler - указатель на функцию обработки результата измерения; NULL отключает её вызов.
  * Возвращает: READ_OK при вводе 0, READ_EOF при конце потока или READ_IO_ERROR при ошибке ввода.
  */
-ReadStatus run_manual(system_config_t cfg, InputPrompt prompt,
-    MeasurementHandler handler);
+ReadStatus run_manual(system_config_t cfg);
 
 /**
  * Назначение: Ввод новых параметров контроля и обновление настроек только после полной проверки.
  * Параметры:
  *   cfg - указатель на изменяемые настройки контроля.
- *   prompt - указатель на функцию вывода приглашений; NULL отключает вывод.
  * Возвращает: CONFIG_OK при успешном изменении, CONFIG_BAD_INPUT при ошибочном числе,
  *   CONFIG_INVALID при недопустимых настройках, CONFIG_EOF или CONFIG_IO_ERROR.
  */
-ConfigStatus configure_system(system_config_t* cfg, InputPrompt prompt);
+ConfigStatus configure_system(system_config_t* cfg);
 
 /**
  * Назначение: Потоковая обработка до 70 измерений без закрытия входного потока; при необходимости —
  *   расчёт статистики.
  * Параметры:
- *   stream - указатель на входной поток.
+ *   stream - указатель на открытый входной поток.
  *   cfg - настройки контроля (базовое Q0, допуск нормы и порог предупреждения).
- *   handler - указатель на функцию обработки результата измерения; NULL отключает её вызов.
  *   verbose - признак вывода корректных замеров (1); при 0 передаются только ошибки.
- *   interactive - признак дочитывания текущей строки stdin перед возвратом в меню.
+ *   interactive - 1 только при интерактивном чтении stdin с последующим возвратом в меню.
  *   with_statistics - признак накопления первых 30 Q и расчёта статистики (1 — включить, 0 —
  *   отключить).
  * Возвращает: структуру monitor_result_t со статусом, количеством принятых замеров, статистикой
  *   (если включена) и признаком EOF.
  */
 monitor_result_t monitor_stream(FILE* stream, system_config_t cfg,
-    MeasurementHandler handler, int verbose, int interactive, int with_statistics);
+    int verbose, int interactive, int with_statistics);
 
 /**
  * Назначение: Открытие файла, обработка измерений через monitor_stream и закрытие файла.
  * Параметры:
  *   filename - имя входного файла.
  *   cfg - настройки контроля (базовое Q0, допуск нормы и порог предупреждения).
- *   handler - указатель на функцию обработки результата измерения; NULL отключает её вызов.
  *   verbose - признак вывода корректных замеров (1); при 0 передаются только ошибки.
  *   with_statistics - признак накопления первых 30 Q и расчёта статистики (1 — включить, 0 —
  *   отключить).
- * Возвращает: структуру monitor_result_t, включая возможную ошибку открытия или закрытия файла.
+ * Возвращает: структуру monitor_result_t с итогом мониторинга или ошибкой открытия файла.
  */
 monitor_result_t monitor_file(const char* filename, system_config_t cfg,
-    MeasurementHandler handler, int verbose, int with_statistics);
+    int verbose, int with_statistics);
 
 /**
  * Назначение: Выбор источника данных: файл или стандартный поток ввода.
  * Параметры:
  *   filename - имя файла либо строка "-" для использования stdin.
  *   cfg - настройки контроля (базовое Q0, допуск нормы и порог предупреждения).
- *   handler - указатель на функцию обработки результата измерения; NULL отключает её вызов.
  *   verbose - признак вывода корректных замеров (1); при 0 передаются только ошибки.
- *   interactive - признак дочитывания текущей строки stdin перед возвратом в меню.
+ *   interactive - 1 только при интерактивном чтении stdin с последующим возвратом в меню.
  *   with_statistics - признак накопления первых 30 Q и расчёта статистики (1 — включить, 0 —
  *   отключить).
  * Возвращает: структуру monitor_result_t с итогом обработки выбранного источника.
  */
 monitor_result_t monitor_source(const char* filename, system_config_t cfg,
-    MeasurementHandler handler, int verbose, int interactive, int with_statistics);
+    int verbose, int interactive, int with_statistics);
 
 /**
  * Назначение: Вывод приглашения для ввода измерения или параметра настройки.
@@ -212,7 +201,7 @@ monitor_result_t monitor_source(const char* filename, system_config_t cfg,
 void show_prompt(InputField field, double current);
 
 /**
- * Назначение: Вывод результата отдельного измерения или сообщения об ошибке в stderr.
+ * Назначение: Вывод результата отдельного измерения, причины состояния или ошибки в stderr.
  * Параметры:
  *   m - структура measurement_t с данными замера или кодом ошибки.
  * Возвращает: ничего (void).
