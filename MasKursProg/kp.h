@@ -52,7 +52,6 @@ typedef struct {
     int ended_by_eof;
 } monitor_result_t;
 
-/* Документирующие комментарии к функциям расположены в kp.c. */
 ReadStatus read_double(FILE* stream, double* x, int single_line, int* line_end);
 ReadStatus read_menu_choice(MenuChoice* choice);
 double calculate_q(double x);

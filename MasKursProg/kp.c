@@ -52,7 +52,6 @@ ReadStatus read_double(FILE* stream, double* x, int single_line, int* line_end) 
             status = READ_BAD_VALUE;
     }
 
-    /* Меню, ручной режим и настройки допускают одно число на строку. */
     if (single_line && !end && status != READ_IO_ERROR) {
         ReadStatus tail = flush_line(stream);
         if (tail == READ_IO_ERROR) status = READ_IO_ERROR;
