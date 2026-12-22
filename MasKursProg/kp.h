@@ -1,7 +1,4 @@
-﻿#ifndef KP_H
-#define KP_H
-
-#include <stdio.h>
+﻿#include <stdio.h>
 #include "statistics.h"
 
 #define X_MIN 100.0
@@ -228,5 +225,3 @@ void report_monitor_result(const monitor_result_t* result, const char* source, d
  * Возвращает: ничего (void).
  */
 void show_statistics(statistics_t stats, double q0);
-
-#endif /* KP_H */

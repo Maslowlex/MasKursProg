@@ -1,7 +1,4 @@
-﻿#ifndef STATISTICS_H
-#define STATISTICS_H
-
-#define N_ANALYZE 30
+﻿#define N_ANALYZE 30
 
 /** Массив только для статистического анализа первых N_ANALYZE значений Q. */
 typedef struct {
@@ -56,5 +53,3 @@ double average_absolute_deviation(const double q_values[], int count, double q0)
  * Возвращает: структуру statistics_t с результатами анализа; при пустой выборке все поля равны 0.
  */
 statistics_t compute_statistics(const statistics_sample_t* sample, double q0);
-
-#endif /* STATISTICS_H */
