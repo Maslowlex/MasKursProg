@@ -6,144 +6,73 @@
 #include "kp.h"
 
 /**
- * Назначение: Чтение числа стандартной функцией fscanf с проверкой следующего символа-разделителя.
+ * Назначение: Дочитать остаток строки и проверить отсутствие лишнего текста.
  * Параметры:
- *   stream - указатель на открытый входной поток.
- *   x - указатель для записи считанного числа.
- *   line_end - указатель на признак конца строки или потока (1 — конец, 0 — не достигнут).
- * Возвращает: READ_OK, READ_EOF, READ_BAD_VALUE или READ_IO_ERROR.
+ *   stream - входной поток.
+ * Возвращает: статус чтения.
  */
-ReadStatus read_double(FILE* stream, double* x, int* line_end) {
-    int converted;
-    int c;
-
-    *line_end = 0;
-    converted = fscanf(stream, "%lf", x);
-    if (ferror(stream)) return READ_IO_ERROR;
-    if (converted == EOF) {
-        *line_end = 1;
-        return READ_EOF;
-    }
-    if (converted != 1) return READ_BAD_VALUE;
-
-    /* fscanf может прочитать только числовой префикс, например 500abc.
-     * Один символ проверяет границу записи, не разбирая само число. */
-    c = fgetc(stream);
-    *line_end = (c == '\n' || c == EOF);
-    if (ferror(stream)) return READ_IO_ERROR;
-    if (c == EOF || c == '\n' || c == '\r' || c == ' ' ||
-        c == '\t' || c == '\v' || c == '\f') return READ_OK;
-    return READ_BAD_VALUE;
-}
-
-/**
- * Назначение: Дочитывание текущей строки стандартного потока до перевода строки или EOF с проверкой
- *   лишнего текста.
- * Параметры: отсутствуют.
- * Возвращает: READ_OK, если остаток строки пуст или содержит только пробельные символы;
- *   READ_BAD_VALUE при лишнем тексте; READ_IO_ERROR при ошибке чтения.
- */
-static ReadStatus flush_stdin_line(void) {
+static ReadStatus flush_line(FILE* stream) {
     int c;
     int extra = 0;
 
-    while ((c = getchar()) != '\n' && c != EOF) {
-        if (c != ' ' && c != '\t' && c != '\r' &&
-            c != '\v' && c != '\f') extra = 1;
+    while ((c = fgetc(stream)) != '\n' && c != EOF) {
+        if (c != ' ' && c != '\t' && c != '\r' && c != '\v' && c != '\f')
+            extra = 1;
     }
-    if (ferror(stdin)) return READ_IO_ERROR;
+    if (ferror(stream)) return READ_IO_ERROR;
     return extra ? READ_BAD_VALUE : READ_OK;
 }
 
 /**
- * Назначение: Чтение одного числа из stdin с проверкой остатка текущей строки.
+ * Назначение: Прочитать число через fscanf и проверить границу записи.
  * Параметры:
- *   x - указатель для записи считанного числа.
+ *   stream - входной поток.
+ *   x - адрес для записи числа.
+ *   single_line - 1 для одного числа на строку, 0 для потокового ввода.
+ *   line_end - адрес признака конца строки (NULL, если он не нужен).
  * Возвращает: READ_OK, READ_EOF, READ_BAD_VALUE или READ_IO_ERROR.
  */
-ReadStatus read_manual_line(double* x) {
-    ReadStatus status;
-    ReadStatus tail_status;
-    int line_end;
+ReadStatus read_double(FILE* stream, double* x, int single_line, int* line_end) {
+    ReadStatus status = READ_OK;
+    int end = 0;
+    int converted = fscanf(stream, "%lf", x);
+    int c;
 
-    status = read_double(stdin, x, &line_end);
-    if (status == READ_EOF || status == READ_IO_ERROR || line_end)
-        return status;
-    tail_status = flush_stdin_line();
-    if (tail_status == READ_IO_ERROR) return READ_IO_ERROR;
-    if (status != READ_OK || tail_status != READ_OK) return READ_BAD_VALUE;
-    return READ_OK;
-}
-
-/**
- * Назначение: Проверка допустимости настроек контроля при их вводе.
- * Параметры:
- *   cfg - настройки контроля (базовое Q0, допуск нормы и порог предупреждения).
- * Возвращает: 1 при допустимых настройках, иначе 0.
- */
-int validate_config(system_config_t cfg) {
-    return cfg.q0 > 0.0 && cfg.q0 <= DBL_MAX
-        && cfg.tolerance_percent >= 0.0
-        && cfg.warn_percent > cfg.tolerance_percent
-        && cfg.warn_percent <= DBL_MAX;
-}
-
-/**
- * Назначение: Расчёт показателя качества по кусочно-заданной математической модели.
- * Параметры:
- *   x - предварительно проверенное значение скорости перемешивания (об/мин).
- * Возвращает: вычисленное значение Q(X).
- */
-double calculate_q(double x) {
-    if (x < 350.0) return 2.0 * (x - 350.0) + 5.0;
-    if (x <= 650.0) return 0.5 * (x - 500.0) * (x - 500.0) + 45.0;
-    return 2.0 * log(x - 650.0 + 2.0) + 60.0;
-}
-
-/**
- * Назначение: Определение состояния процесса по отклонению показателя качества от базового
- *   значения.
- * Параметры:
- *   q_val - показатель качества Q, рассчитанный для допустимого X.
- *   cfg - предварительно проверенные настройки контроля.
- * Возвращает: структуру state_result_t с состоянием, процентом отклонения и нарушенным порогом.
- */
-state_result_t evaluate_state(double q_val, system_config_t cfg) {
-    state_result_t result = { STATE_NORMAL, 0.0, VIOLATION_NONE };
-    double tolerance;
-    double warning;
-    double diff;
-
-    diff = fabs(q_val - cfg.q0);
-    result.deviation_percent = (diff / cfg.q0) * 100.0;
-    tolerance = cfg.q0 * (cfg.tolerance_percent / 100.0);
-    warning = cfg.q0 * (cfg.warn_percent / 100.0);
-
-    if (q_val >= cfg.q0 - tolerance && q_val <= cfg.q0 + tolerance)
-        result.state = STATE_NORMAL;
-    else if (q_val >= cfg.q0 - warning && q_val <= cfg.q0 + warning) {
-        result.state = STATE_WARNING;
-        result.violation = VIOLATION_TOLERANCE;
+    if (ferror(stream)) status = READ_IO_ERROR;
+    else if (converted == EOF) {
+        end = 1;
+        status = READ_EOF;
     }
+    else if (converted != 1) status = READ_BAD_VALUE;
     else {
-        result.state = STATE_ALARM;
-        result.violation = VIOLATION_WARNING;
+        c = fgetc(stream);
+        end = (c == '\n' || c == EOF);
+        if (ferror(stream)) status = READ_IO_ERROR;
+        else if (!end && c != ' ' && c != '\t' && c != '\r' && c != '\v' && c != '\f')
+            status = READ_BAD_VALUE;
     }
 
-    return result;
+    /* Меню, ручной режим и настройки допускают одно число на строку. */
+    if (single_line && !end && status != READ_IO_ERROR) {
+        ReadStatus tail = flush_line(stream);
+        if (tail == READ_IO_ERROR) status = READ_IO_ERROR;
+        else if (tail == READ_BAD_VALUE) status = READ_BAD_VALUE;
+        end = 1;
+    }
+    if (line_end) *line_end = end;
+    return status;
 }
 
 /**
- * Назначение: Чтение и проверка целочисленного номера пункта главного меню.
+ * Назначение: Прочитать целый номер пункта меню от 1 до 6.
  * Параметры:
- *   choice - указатель для записи выбранного пункта меню.
- * Возвращает: READ_OK, READ_EOF, READ_BAD_VALUE или READ_IO_ERROR.
+ *   choice - адрес для записи выбранного пункта.
+ * Возвращает: статус чтения.
  */
 ReadStatus read_menu_choice(MenuChoice* choice) {
     double value;
-    ReadStatus status;
+    ReadStatus status = read_double(stdin, &value, 1, NULL);
 
-    status = read_manual_line(&value);
     if (status != READ_OK) return status;
     if (!(value >= MENU_FILE && value <= MENU_STATISTICS) || value != (int)value)
         return READ_BAD_VALUE;
@@ -152,212 +81,214 @@ ReadStatus read_menu_choice(MenuChoice* choice) {
 }
 
 /**
- * Назначение: Проверка входных данных, вычисление Q и определение состояния процесса.
+ * Назначение: Рассчитать показатель качества.
  * Параметры:
- *   x - значение скорости перемешивания (об/мин).
- *   number - номер измерения (0 для ручного режима).
- *   cfg - настройки контроля (базовое Q0, допуск нормы и порог предупреждения).
- * Возвращает: структуру measurement_t с результатом измерения или кодом ошибки.
+ *   x - допустимая скорость перемешивания.
+ * Возвращает: Q(X).
  */
-measurement_t process_measurement(double x, int number, system_config_t cfg) {
-    measurement_t m = { MEASURE_OK, number, x, 0.0, { STATE_SYS_ERR, 0.0, VIOLATION_NONE } };
-    if (!(x >= X_MIN && x <= X_MAX)) m.status = MEASURE_OUT_OF_RANGE;
+double calculate_q(double x) {
+    if (x < 350.0) return 2.0 * (x - 350.0) + 5.0;
+    if (x <= 650.0) return 0.5 * (x - 500.0) * (x - 500.0) + 45.0;
+    return 2.0 * log(x - 650.0 + 2.0) + 60.0;
+}
+
+/**
+ * Назначение: Определить состояние по отклонению от Q0.
+ * Параметры:
+ *   q_val - показатель качества.
+ *   cfg - настройки контроля.
+ * Возвращает: состояние и относительное отклонение в процентах.
+ */
+state_result_t evaluate_state(double q_val, system_config_t cfg) {
+    state_result_t result;
+    double tolerance = cfg.q0 * (cfg.tolerance_percent / 100.0);
+    double warning = cfg.q0 * (cfg.warn_percent / 100.0);
+
+    result.deviation_percent = (fabs(q_val - cfg.q0) / cfg.q0) * 100.0;
+    if (q_val >= cfg.q0 - tolerance && q_val <= cfg.q0 + tolerance)
+        result.state = STATE_NORMAL;
+    else if (q_val >= cfg.q0 - warning && q_val <= cfg.q0 + warning)
+        result.state = STATE_WARNING;
+    else
+        result.state = STATE_ALARM;
+
+    return result;
+}
+
+/**
+ * Назначение: Проверить ввод и диапазон X, затем рассчитать Q и состояние.
+ * Параметры:
+ *   x - считанное значение.
+ *   number - номер измерения (0 в ручном режиме).
+ *   cfg - настройки контроля.
+ *   status - статус чтения числа.
+ * Возвращает: результат измерения или код ошибки.
+ */
+measurement_t process_measurement(double x, int number, system_config_t cfg, ReadStatus status) {
+    measurement_t m = { MEASURE_OK, number, x, 0.0, { STATE_SYS_ERR, 0.0 } };
+
+    if (status == READ_BAD_VALUE) m.status = MEASURE_BAD_VALUE;
+    else if (status != READ_OK) m.status = MEASURE_IO_ERROR;
+    else if (!(x >= X_MIN && x <= X_MAX)) m.status = MEASURE_OUT_OF_RANGE;
     else {
         m.q = calculate_q(x);
         m.control = evaluate_state(m.q, cfg);
     }
+
     return m;
 }
 
 /**
- * Назначение: Последовательная ручная проверка вводимых пользователем значений до ввода 0 или
- *   завершения потока.
+ * Назначение: Проверять вводимые вручную значения до ввода 0.
  * Параметры:
- *   cfg - настройки контроля (базовое Q0, допуск нормы и порог предупреждения).
- * Возвращает: READ_OK при вводе 0, READ_EOF при конце потока или READ_IO_ERROR при ошибке ввода.
+ *   cfg - настройки контроля.
+ * Возвращает: READ_OK при выходе, READ_EOF или READ_IO_ERROR.
  */
 ReadStatus run_manual(system_config_t cfg) {
-    measurement_t m;
     ReadStatus status;
-    double x;
+    double x = 0.0;
 
     while (1) {
-        show_prompt(INPUT_X, 0.0);
-        status = read_manual_line(&x);
+        printf("Введите X (от %.0f до %.0f), 0 для выхода: ", X_MIN, X_MAX);
+        fflush(stdout);
+        status = read_double(stdin, &x, 1, NULL);
+
         if (status == READ_EOF || status == READ_IO_ERROR) return status;
         if (status == READ_OK && x == 0.0) return READ_OK;
-        if (status == READ_BAD_VALUE) {
-            measurement_t error = { MEASURE_BAD_VALUE, 0, 0.0, 0.0,
-                { STATE_SYS_ERR, 0.0, VIOLATION_NONE } };
-            m = error;
-        }
-        else
-            m = process_measurement(x, 0, cfg);
-        show_measurement(m);
+        show_measurement(process_measurement(x, 0, cfg, status));
     }
 }
 
 /**
- * Назначение: Ввод новых параметров контроля и обновление настроек только после полной проверки.
+ * Назначение: Ввести и проверить новые настройки; при ошибке сохранить старые.
  * Параметры:
- *   cfg - указатель на изменяемые настройки контроля.
- * Возвращает: CONFIG_OK при успешном изменении, CONFIG_BAD_INPUT при ошибочном числе,
- *   CONFIG_INVALID при недопустимых настройках, CONFIG_EOF или CONFIG_IO_ERROR.
+ *   cfg - адрес изменяемых настроек.
+ * Возвращает: статус чтения или READ_BAD_VALUE при недопустимых настройках.
  */
-ConfigStatus configure_system(system_config_t* cfg) {
-    system_config_t pending;
+ReadStatus configure_system(system_config_t* cfg) {
+    system_config_t pending = *cfg;
     ReadStatus status;
-    InputField field;
     double* target;
+    int i;
 
-    pending = *cfg;
-    for (field = INPUT_Q0; field <= INPUT_WARNING; field++) {
-        switch (field) {
-        case INPUT_Q0: target = &pending.q0; break;
-        case INPUT_TOLERANCE: target = &pending.tolerance_percent; break;
-        default: target = &pending.warn_percent; break;
+    for (i = 0; i < 3; i++) {
+        if (i == 0) {
+            target = &pending.q0;
+            printf("Введите новое базовое Q0 (текущее %.1f): ", *target);
         }
-        show_prompt(field, *target);
-        status = read_manual_line(target);
-        if (status == READ_EOF) return CONFIG_EOF;
-        if (status == READ_IO_ERROR) return CONFIG_IO_ERROR;
-        if (status != READ_OK) return CONFIG_BAD_INPUT;
+        else if (i == 1) {
+            target = &pending.tolerance_percent;
+            printf("Введите новый допуск нормы %% (текущее %.1f): ", *target);
+        }
+        else {
+            target = &pending.warn_percent;
+            printf("Введите новый порог предупреждения %% (текущее %.1f): ", *target);
+        }
+        fflush(stdout);
+        status = read_double(stdin, target, 1, NULL);
+
+        if (status != READ_OK) {
+            if (status == READ_BAD_VALUE)
+                fprintf(stderr, "Некорректное число. Настройки не изменены.\n");
+            return status;
+        }
     }
-    if (!validate_config(pending)) return CONFIG_INVALID;
+
+    if (!(pending.q0 > 0.0 && pending.q0 <= DBL_MAX &&
+        pending.tolerance_percent >= 0.0 &&
+        pending.warn_percent > pending.tolerance_percent &&
+        pending.warn_percent <= DBL_MAX)) {
+        fprintf(stderr, "Требуется Q0 > 0 и 0 <= допуск < порог предупреждения.\n"
+            "Настройки не изменены.\n");
+        return READ_BAD_VALUE;
+    }
+
     *cfg = pending;
-    return CONFIG_OK;
+    fprintf(stderr, "Настройки обновлены!\n");
+    return READ_OK;
 }
 
 /**
- * Назначение: Потоковая обработка до 70 измерений без закрытия входного потока; при необходимости —
- *   расчёт статистики.
+ * Назначение: Последовательно обработать до 70 измерений.
  * Параметры:
- *   stream - указатель на открытый входной поток.
- *   cfg - настройки контроля (базовое Q0, допуск нормы и порог предупреждения).
- *   verbose - признак вывода корректных замеров (1); при 0 передаются только ошибки.
- *   interactive - 1 только при интерактивном чтении stdin с последующим возвратом в меню.
- *   with_statistics - признак накопления первых 30 Q и расчёта статистики (1 — включить, 0 —
- *   отключить).
- * Возвращает: структуру monitor_result_t со статусом, количеством принятых замеров, статистикой
- *   (если включена) и признаком EOF.
+ *   stream - открытый поток.
+ *   cfg - настройки контроля.
+ *   verbose - 1 для вывода всех корректных замеров, 0 для вывода только ошибок.
+ *   interactive - 1 для интерактивного stdin, 0 в остальных случаях.
+ *   with_statistics - 1 для накопления и расчёта статистики, 0 без неё.
+ * Возвращает: итог мониторинга, не закрывая поток.
  */
 monitor_result_t monitor_stream(FILE* stream, system_config_t cfg,
     int verbose, int interactive, int with_statistics) {
-    monitor_result_t result = { MONITOR_OK, 0,{ 0, 0, 0.0 }, 0 };
+    monitor_result_t result = { MONITOR_OK, 0, { 0, 0, 0.0 }, 0 };
     statistics_sample_t sample = { { 0.0 }, 0 };
     measurement_t m;
     ReadStatus status;
-    double x;
+    double x = 0.0;
     int line_end = 1;
 
     while (result.received < N_MEASUREMENTS) {
-        status = read_double(stream, &x, &line_end);
+        status = read_double(stream, &x, 0, &line_end);
         if (status == READ_EOF) {
             result.ended_by_eof = 1;
             if (result.received == 0) result.status = MONITOR_EMPTY;
             break;
         }
 
-        if (status == READ_OK)
-            m = process_measurement(x, result.received + 1, cfg);
-        else {
-            measurement_t error = {
-                status == READ_BAD_VALUE ? MEASURE_BAD_VALUE : MEASURE_IO_ERROR,
-                result.received + 1, 0.0, 0.0, { STATE_SYS_ERR, 0.0, VIOLATION_NONE }
-            };
-            m = error;
-        }
-
+        m = process_measurement(x, result.received + 1, cfg, status);
         if (verbose || m.status != MEASURE_OK) show_measurement(m);
         if (m.status != MEASURE_OK) {
             result.status = MONITOR_MEASUREMENT_ERROR;
             break;
         }
 
-        if (with_statistics)
-            collect_statistics(&sample, m.q);
+        if (with_statistics) collect_statistics(&sample, m.q);
         result.received++;
     }
 
-    if (interactive && !line_end && !ferror(stdin)) {
-        if (flush_stdin_line() == READ_IO_ERROR)
+    if (interactive && !line_end && !ferror(stream)) {
+        if (flush_line(stream) == READ_IO_ERROR)
             result.status = MONITOR_MEASUREMENT_ERROR;
     }
+
     if (with_statistics && result.status == MONITOR_OK)
         result.stats = compute_statistics(&sample, cfg.q0);
+
     return result;
 }
 
 /**
- * Назначение: Открытие файла, обработка измерений через monitor_stream и закрытие файла.
+ * Назначение: Выбрать поток, выполнить мониторинг и вывести итог.
  * Параметры:
- *   filename - имя входного файла.
- *   cfg - настройки контроля (базовое Q0, допуск нормы и порог предупреждения).
- *   verbose - признак вывода корректных замеров (1); при 0 передаются только ошибки.
- *   with_statistics - признак накопления первых 30 Q и расчёта статистики (1 — включить, 0 —
- *   отключить).
- * Возвращает: структуру monitor_result_t с итогом мониторинга или ошибкой открытия файла.
+ *   filename - имя файла или "-" для stdin.
+ *   cfg - настройки контроля.
+ *   verbose - признак вывода замеров.
+ *   interactive - признак интерактивного stdin.
+ *   with_statistics - признак расчёта и вывода статистики.
+ * Возвращает: статус завершения сеанса.
  */
-monitor_result_t monitor_file(const char* filename, system_config_t cfg,
-    int verbose, int with_statistics) {
-    monitor_result_t result = { MONITOR_OPEN_ERROR, 0,{ 0, 0, 0.0 }, 0 };
-    FILE* file;
-
-    file = fopen(filename, "r");
-    if (!file) return result;
-    result = monitor_stream(file, cfg, verbose, 0, with_statistics);
-    fclose(file);
-    return result;
-}
-
-/**
- * Назначение: Выбор источника данных: файл или стандартный поток ввода.
- * Параметры:
- *   filename - имя файла либо строка "-" для использования stdin.
- *   cfg - настройки контроля (базовое Q0, допуск нормы и порог предупреждения).
- *   verbose - признак вывода корректных замеров (1); при 0 передаются только ошибки.
- *   interactive - 1 только при интерактивном чтении stdin с последующим возвратом в меню.
- *   with_statistics - признак накопления первых 30 Q и расчёта статистики (1 — включить, 0 —
- *   отключить).
- * Возвращает: структуру monitor_result_t с итогом обработки выбранного источника.
- */
-monitor_result_t monitor_source(const char* filename, system_config_t cfg,
+MonitorStatus monitor_source(const char* filename, system_config_t cfg,
     int verbose, int interactive, int with_statistics) {
-    if (strcmp(filename, "-") == 0)
-        return monitor_stream(stdin, cfg, verbose, interactive, with_statistics);
-    return monitor_file(filename, cfg, verbose, with_statistics);
-}
+    monitor_result_t result = { MONITOR_OPEN_ERROR, 0, { 0, 0, 0.0 }, 0 };
+    FILE* stream;
 
-/* Вспомогательные функции консольного вывода. */
-/**
- * Назначение: Вывод приглашения для ввода измерения или параметра настройки.
- * Параметры:
- *   field - код поля, для которого требуется ввод.
- *   current - текущее значение настройки (для INPUT_X не используется).
- * Возвращает: ничего (void).
- */
-void show_prompt(InputField field, double current) {
-    switch (field) {
-    case INPUT_X:
-        printf("Введите X (от %.0f до %.0f), 0 для выхода: ", X_MIN, X_MAX);
-        break;
-    case INPUT_Q0:
-        printf("Введите новое базовое Q0 (текущее %.1f): ", current);
-        break;
-    case INPUT_TOLERANCE:
-        printf("Введите новый допуск нормы %% (текущее %.1f): ", current);
-        break;
-    case INPUT_WARNING:
-        printf("Введите новый порог предупреждения %% (текущее %.1f): ", current);
-        break;
+    if (strcmp(filename, "-") == 0) stream = stdin;
+    else stream = fopen(filename, "r");
+
+    if (stream) {
+        result = monitor_stream(stream, cfg, verbose,
+            interactive && stream == stdin, with_statistics);
+        if (stream != stdin) fclose(stream);
     }
-    fflush(stdout);
+
+    report_monitor_result(&result, filename, cfg.q0, with_statistics);
+    return result.status;
 }
 
 /**
- * Назначение: Вывод результата отдельного измерения, причины состояния или ошибки в stderr.
+ * Назначение: Показать результат измерения и причину состояния.
  * Параметры:
- *   m - структура measurement_t с данными замера или кодом ошибки.
+ *   m - результат замера.
  * Возвращает: ничего (void).
  */
 void show_measurement(measurement_t m) {
@@ -365,50 +296,54 @@ void show_measurement(measurement_t m) {
     const char* reason;
 
     if (m.number > 0) fprintf(stderr, "[Замер %2d] ", m.number);
-    switch (m.status) {
-    case MEASURE_BAD_VALUE:
-        fprintf(stderr, "Некорректное число."); break;
-    case MEASURE_OUT_OF_RANGE:
-        fprintf(stderr, "X = %.2f вне диапазона датчика.", m.x); break;
-    case MEASURE_IO_ERROR:
-        fprintf(stderr, "Ошибка чтения потока."); break;
-    case MEASURE_OK:
-        switch (m.control.state) {
-        case STATE_NORMAL: state = "НОРМА"; break;
-        case STATE_WARNING: state = "ПРЕДУПРЕЖДЕНИЕ"; break;
-        case STATE_ALARM: state = "АВАРИЯ"; break;
-        default: state = "НЕТ СИГНАЛА"; break;
-        }
-
-        switch (m.control.violation) {
-        case VIOLATION_TOLERANCE: reason = "превышен допуск нормы"; break;
-        case VIOLATION_WARNING: reason = "превышен порог предупреждения"; break;
+    if (m.status != MEASURE_OK) {
+        switch (m.status) {
+        case MEASURE_BAD_VALUE:
+            fprintf(stderr, "Некорректное число."); break;
+        case MEASURE_OUT_OF_RANGE:
+            fprintf(stderr, "X = %.2f вне диапазона датчика.", m.x); break;
         default:
-            reason = m.control.state == STATE_NORMAL ?
-                "отклонение в пределах нормы" : "некорректные данные";
-            break;
+            fprintf(stderr, "Ошибка чтения потока."); break;
         }
-
-        fprintf(stderr, "X=%.2f -> Q=%.2f | Отклонение: %.2f%% | Статус: %s\n",
-            m.x, m.q, m.control.deviation_percent, state);
-        fprintf(stderr, "Причина: %s.\n", reason);
+        fprintf(stderr, " Состояние: НЕТ СИГНАЛА\n");
         return;
     }
-    fprintf(stderr, " Состояние: НЕТ СИГНАЛА");
-    fprintf(stderr, "\n");
+
+    switch (m.control.state) {
+    case STATE_NORMAL:
+        state = "НОРМА";
+        reason = "отклонение в пределах нормы";
+        break;
+    case STATE_WARNING:
+        state = "ПРЕДУПРЕЖДЕНИЕ";
+        reason = "превышен допуск нормы";
+        break;
+    case STATE_ALARM:
+        state = "АВАРИЯ";
+        reason = "превышен порог предупреждения";
+        break;
+    default:
+        state = "НЕТ СИГНАЛА";
+        reason = "некорректные данные";
+        break;
+    }
+
+    fprintf(stderr, "X=%.2f -> Q=%.2f | Отклонение: %.2f%% | Статус: %s\n",
+        m.x, m.q, m.control.deviation_percent, state);
+    fprintf(stderr, "Причина: %s.\n", reason);
 }
 
 /**
- * Назначение: Вывод итогов мониторинга или сообщения об ошибке; при включённом анализе — вывод
- *   статистики.
+ * Назначение: Вывести итог сеанса и готовые статистические характеристики.
  * Параметры:
- *   result - указатель на результат мониторинга.
- *   source - имя файла или строка "-" для stdin.
- *   q0 - базовое значение показателя качества Q0.
- *   with_statistics - признак вывода статистики (1 — вывести, 0 — не выводить).
+ *   result - адрес результата мониторинга.
+ *   source - имя файла или "-" для stdin.
+ *   q0 - базовое значение Q0.
+ *   with_statistics - признак вывода статистики.
  * Возвращает: ничего (void).
  */
-void report_monitor_result(const monitor_result_t* result, const char* source, double q0, int with_statistics) {
+void report_monitor_result(const monitor_result_t* result, const char* source,
+    double q0, int with_statistics) {
     switch (result->status) {
     case MONITOR_OK:
         if (result->ended_by_eof)
@@ -416,37 +351,28 @@ void report_monitor_result(const monitor_result_t* result, const char* source, d
                 result->received, N_MEASUREMENTS);
         fprintf(stderr, "----------------------------------------------------------\n");
         fprintf(stderr, "Итог: Получено %d измерений.\n", result->received);
-        if (with_statistics) show_statistics(result->stats, q0);
-        return;
+        break;
     case MONITOR_EMPTY:
         fprintf(stderr, "[СИСТЕМА] %s не содержит данных.\n",
             strcmp(source, "-") == 0 ? "Стандартный поток" : "Файл");
+        fprintf(stderr, "Состояние: НЕТ СИГНАЛА\n");
         break;
     case MONITOR_OPEN_ERROR:
         fprintf(stderr, "[СИСТЕМА] ОШИБКА: Не удалось открыть файл %s.\n", source);
+        fprintf(stderr, "Состояние: НЕТ СИГНАЛА\n");
         break;
     case MONITOR_MEASUREMENT_ERROR:
         break;
     }
-    if (result->status != MONITOR_MEASUREMENT_ERROR)
-        fprintf(stderr, "Состояние: НЕТ СИГНАЛА\n");
-    if (with_statistics) show_statistics(result->stats, q0);
-}
 
-/**
- * Назначение: Вывод статистических характеристик или сообщения об отсутствии данных.
- * Параметры:
- *   stats - структура statistics_t с результатами анализа.
- *   q0 - базовое значение показателя качества Q0.
- * Возвращает: ничего (void).
- */
-void show_statistics(statistics_t stats, double q0) {
-    fprintf(stderr, "\n--- СТАТИСТИЧЕСКИЙ АНАЛИЗ ---\n");
-    if (stats.analyzed == 0) {
-        fprintf(stderr, "Нет данных для статистического анализа.\n");
-        return;
+    if (with_statistics) {
+        fprintf(stderr, "\n--- СТАТИСТИЧЕСКИЙ АНАЛИЗ ---\n");
+        if (result->stats.analyzed == 0)
+            fprintf(stderr, "Нет данных для статистического анализа.\n");
+        else {
+            fprintf(stderr, "Проанализировано %d значений.\n", result->stats.analyzed);
+            fprintf(stderr, "Значений ниже Q0(%.1f): %d\n", q0, result->stats.count_below);
+            fprintf(stderr, "Среднее абсолютное отклонение: %.2f\n", result->stats.avg_dev);
+        }
     }
-    fprintf(stderr, "Проанализировано %d значений.\n", stats.analyzed);
-    fprintf(stderr, "Значений ниже Q0(%.1f): %d\n", q0, stats.count_below);
-    fprintf(stderr, "Среднее абсолютное отклонение: %.2f\n", stats.avg_dev);
 }

@@ -17,8 +17,6 @@ int main(int argc, char** argv) {
     system_config_t config = { 45.0, 8.0, 20.0 };
     MenuChoice choice;
     ReadStatus status;
-    ConfigStatus config_status;
-    monitor_result_t result;
 
     setlocale(LC_ALL, "Russian");
     setlocale(LC_NUMERIC, "C");
@@ -28,14 +26,13 @@ int main(int argc, char** argv) {
         return EXIT_FAILURE;
     }
     if (argc == 2) {
-        result = monitor_source(argv[1], config, 1, 0, 1);
-        report_monitor_result(&result, argv[1], config.q0, 1);
-        return result.status == MONITOR_OK ? EXIT_SUCCESS : EXIT_FAILURE;
+        return monitor_source(argv[1], config, 1, 0, 1) == MONITOR_OK
+            ? EXIT_SUCCESS : EXIT_FAILURE;
     }
 
-    printf("Добро пожаловать в систему мониторинга скорости перемешивания\n");
-    printf("химического реактора. Программа считывает измерения X (об/мин),\n");
-    printf("вычисляет показатель качества Q(X) и контролирует состояние процесса.\n");
+    printf("Добро пожаловать в систему мониторинга скорости перемешивания\n"
+        "химического реактора. Программа считывает измерения X (об/мин),\n"
+        "вычисляет показатель качества Q(X) и контролирует состояние процесса.\n");
 
     while (1) {
         printf("\n==========================================================\n");
@@ -70,8 +67,7 @@ int main(int argc, char** argv) {
         switch (choice) {
         case MENU_FILE:
             fprintf(stderr, "\n--- ЗАПУСК МОНИТОРИНГА---\n");
-            result = monitor_file(DATA_FILENAME, config, 1, 0);
-            report_monitor_result(&result, DATA_FILENAME, config.q0, 0);
+            monitor_source(DATA_FILENAME, config, 1, 0, 0);
             break;
         case MENU_MANUAL:
             printf("\n--- ПРОВЕРКА ОДНОГО ЗНАЧЕНИЯ ---\n");
@@ -79,31 +75,21 @@ int main(int argc, char** argv) {
             break;
         case MENU_CONFIG:
             printf("\n--- НАСТРОЙКА ПОРОГОВ ---\n");
-            config_status = configure_system(&config);
-            if (config_status == CONFIG_OK)
-                fprintf(stderr, "Настройки обновлены!\n");
-            else if (config_status == CONFIG_BAD_INPUT)
-                fprintf(stderr, "Некорректное число. Настройки не изменены.\n");
-            else if (config_status == CONFIG_INVALID)
-                fprintf(stderr, "Требуется Q0 > 0 и 0 <= допуск < порог предупреждения.\nНастройки не изменены.\n");
-            else if (config_status == CONFIG_EOF) status = READ_EOF;
-            else if (config_status == CONFIG_IO_ERROR) status = READ_IO_ERROR;
+            status = configure_system(&config);
             break;
         case MENU_STDIN:
             printf("\nВведите до %d чисел через пробел или перевод строки.\n", N_MEASUREMENTS);
             printf("Для окончания раньше лимита: Ctrl+Z и Enter.\n");
             printf("Ошибочное значение завершает текущий сеанс мониторинга.\n");
             fflush(stdout);
-            result = monitor_source("-", config, 1, 1, 1);
-            report_monitor_result(&result, "-", config.q0, 1);
+            monitor_source("-", config, 1, 1, 1);
             if (ferror(stdin)) status = READ_IO_ERROR;
             else if (feof(stdin)) status = READ_EOF;
             else status = READ_OK;
             break;
         case MENU_STATISTICS:
             fprintf(stderr, "\n--- ЧТЕНИЕ ДАННЫХ ДЛЯ СТАТИСТИКИ ---\n");
-            result = monitor_file(DATA_FILENAME, config, 0, 1);
-            report_monitor_result(&result, DATA_FILENAME, config.q0, 1);
+            monitor_source(DATA_FILENAME, config, 0, 0, 1);
             break;
         default:
             break;
