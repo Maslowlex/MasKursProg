@@ -1,7 +1,4 @@
-﻿#ifndef KP_H
-#define KP_H
-
-#include <stdio.h>
+﻿#include <stdio.h>
 #include "statistics.h"
 
 #define X_MIN 100.0
@@ -71,4 +68,3 @@ void show_measurement(measurement_t m);
 void report_monitor_result(const monitor_result_t* result, const char* source,
     double q0, int with_statistics);
 
-#endif
